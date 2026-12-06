@@ -1,0 +1,6 @@
+#space-switcher{display:block;max-width:100%;border:1px solid #dce6df;background:#fff;border-radius:10px;padding:8px 11px;margin:14px 0 0;color:#16755c;font:600 12px 'DM Sans',sans-serif;cursor:pointer;text-align:left}
+.chat-active #space-switcher{display:none}
+.space-dialog{width:min(420px,calc(100% - 32px));max-height:85dvh;border:1px solid #dce6df;border-radius:24px;padding:24px;background:#f6f7f2;color:#173831;box-shadow:0 24px 80px #102d3040;overflow:auto}
+.space-dialog::backdrop{background:#102d3055;backdrop-filter:blur(3px)}
+.space-dialog-head{display:flex;align-items:center;justify-content:space-between}.space-dialog h2{font:700 24px Fraunces,serif;margin:0}.space-dialog-head button{border:0;background:#e8efe9;border-radius:10px;width:34px;height:34px;font-size:22px;cursor:pointer}.space-dialog>p{font-size:13px;color:#66766f;line-height:1.5}
+.space-options{display:grid;gap:10px;margin-top:20px}.space-option{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;padding:15px;border:1px solid #dce6df;border-radius:14px;background:white;text-align:left;color:#173831;cursor:pointer;font:14px 'DM Sans',sans-serif}.space-option small{display:block;text-transform:capitalize;font-size:12px;color:#66766f;margin-top:5px}.space-option[aria-pressed=true]{border-color:#16755c;background:#eaf4e8}

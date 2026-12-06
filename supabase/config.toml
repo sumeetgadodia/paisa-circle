@@ -1,0 +1,42 @@
+project_id = "paisacircle"
+
+[api]
+enabled = true
+port = 55321
+
+[db]
+port = 55322
+
+[studio]
+enabled = true
+port = 55323
+
+[analytics]
+enabled = true
+port = 55327
+
+[local_smtp]
+enabled = true
+port = 55324
+
+[auth]
+enabled = true
+site_url = "http://localhost:3002"
+additional_redirect_urls = ["http://127.0.0.1:3002"]
+enable_signup = true
+
+# Local phone + password signup. Enable confirmations when SMS OTP is configured.
+[auth.sms]
+enable_signup = true
+enable_confirmations = false
+
+# Local-only provider placeholder: confirmation is disabled, so signup sends no SMS.
+# Replace with real provider credentials before enabling OTP or deploying.
+[auth.sms.twilio]
+enabled = true
+account_sid = "AC00000000000000000000000000000000"
+message_service_sid = "MG00000000000000000000000000000000"
+auth_token = "local-development-only"
+
+[functions.expense-intake]
+verify_jwt = true

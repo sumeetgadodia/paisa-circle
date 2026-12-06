@@ -1,0 +1,28 @@
+.chat-active .conversation{max-height:55dvh;overflow:auto;padding:8px 3px 18px;scroll-behavior:smooth;gap:24px;border-bottom:1px solid #e3e7dd}
+.chat-active .conversation-message{font:14px/1.7 'DM Sans',system-ui;letter-spacing:.05px;max-width:95%;padding:0 0 0 30px;position:relative;white-space:pre-line}
+.chat-active .conversation-message:not(.user)::before{content:'✦';position:absolute;left:0;top:0;color:#367253;font-size:19px}
+.chat-active .conversation-message.user{padding:12px 17px;background:#e7ecdf;border:1px solid #dbe3d3;border-radius:20px 20px 5px 20px;color:#2a3f2c;max-width:85%}
+.chat-active .conversation-message:has(.chat-expenses){background:transparent;border:0;border-radius:0}
+.chat-active .chat-expenses{margin-top:16px;gap:0;background:#fff;border:1px solid #d8dfd2;border-radius:17px;overflow:hidden;box-shadow:0 4px 16px #223c2905}
+.chat-active .chat-expense{padding:16px 18px;border:0;border-bottom:1px solid #edf0e7;border-radius:0;background:white}
+.chat-active .chat-expense:last-child{border-bottom:0}
+.chat-active .chat-expense>b{font-weight:600;font-size:14px;color:#243d2a}
+.chat-active .chat-expense>span{font-size:13px;color:#52664e}
+.chat-active .chat-expense>small{background:#f1f5ea;color:#617343;border-radius:7px;padding:6px 9px;margin-top:9px}
+.chat-active .chat-expense summary{font-size:11px;color:#69815d;margin-top:9px}
+.chat-active .chat-controls{margin-top:16px}.chat-active .chat-controls p{font-size:13px;color:#55654f}
+.chat-active .chat-controls .chip{border-radius:24px;border:1px solid #cfdac5;background:#fff;padding:10px 16px;font-size:12px;box-shadow:0 2px 3px #243d2904}
+.chat-active .chat-controls .chip:hover{background:#ecf3e5;color:#294f33;border-color:#809c70}
+.auth.chat-active:has(.expense-composer) .expense-composer{position:sticky;bottom:12px;z-index:3;background:#fff;box-shadow:0 4px 24px #213c2512;margin-top:16px}
+.chat-active .welcome-space,.chat-active .welcome-budget{opacity:.85}
+.auth.chat-active .welcome-space,.auth.chat-active .welcome-budget,.auth.chat-active .welcome-row,.auth.chat-active .auth-card>h3,.auth.chat-active .auth-card>.setup-hint,.auth.chat-active #new-space{display:none}
+.view-overview{margin-top:12px}
+#workspace-nav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:min(860px,100%);height:76px;padding:8px 20px calc(8px + env(safe-area-inset-bottom));display:flex;justify-content:space-around;background:#fffffff5;border-top:1px solid #dce3d6;backdrop-filter:blur(18px);z-index:20}
+#workspace-nav button{border:0;background:transparent;color:#71806e;min-width:80px;font:500 11px 'DM Sans',system-ui;border-radius:14px;cursor:pointer;display:grid;justify-items:center;gap:3px;padding:4px 12px}
+#workspace-nav button span{font-size:24px;line-height:28px}#workspace-nav button[aria-current=page]{background:#edf3e7;color:#2b5738}
+.auth:has(.expense-composer){padding-bottom:110px}.auth.chat-active:has(.expense-composer) .expense-composer{bottom:86px}
+.dashboard-view .conversation,.dashboard-view .expense-composer,.dashboard-view label[for=first-expenses]{display:none}
+.chat-active .conversation{min-height:28dvh;max-height:49dvh}
+.chat-active h1{font-size:24px!important;margin-top:26px!important}.chat-active>.auth-card{margin-top:20px!important}
+.chat-active .conversation-message.user{background:#eaf0e5;box-shadow:none}
+@media(prefers-reduced-motion:reduce){.chat-active .conversation{scroll-behavior:auto}}

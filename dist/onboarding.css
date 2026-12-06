@@ -1,0 +1,22 @@
+.auth.setup-flow{min-height:100dvh;background:#f6f7f2;padding:28px 24px 32px;display:flex;flex-direction:column}
+.setup-flow>.brand{font-size:22px}.setup-flow>#account-signout{position:absolute;right:24px;top:28px}
+.setup-flow>h1{font:700 30px/1.15 Fraunces,serif;letter-spacing:-.7px;margin:42px 0 12px;outline:none}
+.setup-flow>p{font-size:14px;line-height:1.5;color:#66766f;min-height:42px;margin:0}
+.setup-flow>.auth-card{display:flex;flex-direction:column;flex:1;background:transparent;border:0;box-shadow:none;padding:0;margin:26px 0 0;position:relative}
+.setup-flow .setup-progress{gap:5px;margin:0 0 12px}.setup-flow .setup-progress span{height:6px;background:#e0e7dc}.setup-flow .setup-progress .done{background:#16755c}
+.setup-flow .setup-step{font-size:10px;letter-spacing:.9px;margin:0 0 25px;color:#66805f}
+.setup-flow .setup-choices{grid-template-columns:1fr;gap:12px;margin-bottom:18px}
+.setup-flow:has(#budget-weekly) .setup-choices{grid-template-columns:1fr 1fr}
+.setup-flow .setup-choice{min-height:62px;border:1px solid #d6dfd1;border-bottom-width:3px;border-radius:15px;font-size:14px;font-weight:600;padding:16px 18px;background:white;transition:border-color .12s,background .12s,transform .12s;position:relative;padding-right:42px}
+.setup-flow .setup-choice[aria-pressed=true]{background:#eaf5e7;border-color:#16755c;color:#125b46;padding:16px 18px;padding-right:42px}
+.setup-flow .setup-choice[aria-pressed=true]::after{content:'✓';position:absolute;right:18px;top:50%;transform:translateY(-50%);font-size:18px}
+.setup-flow .setup-choice:active{transform:translateY(1px)}
+.setup-flow .auth-card>input{background:white;min-height:54px;border-radius:14px}
+.setup-flow .auth-card>button[type=submit]{margin-top:auto;position:sticky;bottom:16px;min-height:50px;border-radius:14px;border-bottom:3px solid #0e5944;font-size:14px;box-shadow:0 3px 12px #16372908}
+.setup-flow .auth-card>input:last-of-type{margin-bottom:28px}
+.setup-flow .setup-back{font-size:12px;margin:10px auto 0;padding:9px 16px;min-height:36px}
+.setup-flow .setup-summary{background:#edf2e9;border:1px solid #dce6d7;font-size:12px;margin:14px 0 22px}
+.setup-flow .setup-hint{font-size:12px;line-height:1.6;margin-top:10px}
+.setup-flow #account-error:not(:empty){order:5;margin-top:12px}
+@media(min-width:640px){.app-shell:has(.setup-flow){max-width:480px}.auth.setup-flow{min-height:calc(100dvh - 40px)}.setup-flow>#account-signout{right:24px}}
+@media(prefers-reduced-motion:reduce){.setup-flow .setup-choice{transition:none}}

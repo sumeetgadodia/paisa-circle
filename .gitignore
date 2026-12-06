@@ -1,0 +1,7 @@
+.env
+.wrangler/
+supabase/.temp/
+node_modules/
+backups/
+scripts/fixtures/*.png
+.local-test-accounts.json
