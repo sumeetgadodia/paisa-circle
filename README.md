@@ -4,6 +4,34 @@ Mobile-first, chat-led expense tracking for a person, household, company, or
 team. A user can create multiple entities and can also join entities through
 an invite.
 
+## Production setup (Vercel + Supabase)
+
+The browser build needs these two **Vercel** environment variables (Production,
+Preview and Development):
+
+- `PAISA_SUPABASE_URL=https://mmljpcwyzoeqsgprvfor.supabase.co`
+- `PAISA_SUPABASE_PUBLISHABLE_KEY=<Supabase project's publishable/anon key>`
+
+They are compiled into `dist/config.js` by `npm run build`; a Supabase
+publishable key is designed to be public. Do **not** put the `service_role` key
+or `GEMINI_API_KEY` in Vercel or any browser file.
+
+Link the CLI to the project and release the backend:
+
+```sh
+supabase login
+supabase link --project-ref mmljpcwyzoeqsgprvfor
+supabase db push
+supabase secrets set GEMINI_API_KEY=your_key GEMINI_MODEL=gemini-3.1-flash-lite
+supabase functions deploy expense-intake
+```
+
+In Supabase Dashboard → Authentication → URL Configuration, add the final
+Vercel URL as the Site URL and an Additional Redirect URL. Before inviting real
+people, configure a real SMS provider and enable phone confirmation: the local
+SMS settings in `supabase/config.toml` are placeholders and must not be copied
+to production.
+
 ## Local development and verification
 
 This is a connected local web app, not a deployed service. Phone/password
