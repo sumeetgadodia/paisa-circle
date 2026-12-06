@@ -260,9 +260,10 @@ body:has(.dashboard-view){background:#e8efe9}
 
 /* modern-chat.css */
 /* Dedicated conversation layout; the original dashboard retains its own theme. */
+:root{--pc-nav-height:calc(64px + env(safe-area-inset-bottom,0px))}
 #app.app-shell:has(.chat-active){height:100dvh;min-height:0;overflow:hidden;background:#fafbf8}
-.auth.chat-active:has(.modern-composer){display:flex;flex-direction:column;height:100%;min-height:0;padding:0 18px 64px;background:#fafbf8}
-.chat-active .modern-chat-head{flex:none;display:flex;gap:12px;align-items:center;margin:0;padding:18px 2px 15px;border-bottom:1px solid #e8ece3;background:#fafbf8;z-index:2}
+.auth.chat-active:has(.modern-composer){display:flex;flex-direction:column;box-sizing:border-box;height:100%;min-height:0;padding:0 18px var(--pc-nav-height);background:#fafbf8}
+.chat-active .modern-chat-head{flex:none;display:flex;gap:12px;align-items:center;margin:0;padding:calc(18px + env(safe-area-inset-top,0px)) 2px 15px;border-bottom:1px solid #e8ece3;background:#fafbf8;z-index:2}
 .modern-chat-head h2{font:600 16px/1.4 'DM Sans',system-ui;color:#233e31;letter-spacing:-.25px}
 .modern-chat-head>div{flex:1;min-width:0}.modern-chat-head small{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.modern-chat-head .chat-save-state{flex:none}
 .modern-chat-head small{display:block;font:11px/1.5 'DM Sans',system-ui;color:#74816c;margin-top:1px}
@@ -293,6 +294,8 @@ body:has(.dashboard-view){background:#e8efe9}
 .new-reply{position:absolute;left:50%;transform:translateX(-50%);bottom:190px;z-index:4;border:1px solid #dce5d5;border-radius:20px;padding:7px 12px;background:#fff;box-shadow:0 3px 15px #17382110;font:11px system-ui;color:#42613c;cursor:pointer}.new-reply[hidden]{display:none}
 .assistant-thinking{display:flex;align-items:center;gap:4px;padding:0 0 8px;min-height:25px}.assistant-thinking>span{height:5px;width:5px;border-radius:50%;background:#819877;animation:thinking-pulse 1s infinite}.assistant-thinking>span:nth-child(2){animation-delay:.15s}.assistant-thinking>span:nth-child(3){animation-delay:.3s}.assistant-thinking small{font:11px system-ui;color:#929d87;margin-left:8px}
 @keyframes thinking-pulse{0%,80%,100%{opacity:.35;transform:translateY(0)}40%{opacity:1;transform:translateY(-3px)}}
-@media(min-width:640px){#app.app-shell:has(.chat-active){height:calc(100dvh - 40px)}.auth.chat-active:has(.modern-composer){min-height:0;padding-bottom:64px}}
+/* Keep the fixed navigation outside the conversation flow, including iPhone and Android gesture insets. */
+#workspace-nav{box-sizing:border-box;height:var(--pc-nav-height);padding:6px 8px calc(6px + env(safe-area-inset-bottom,0px))}
+@media(min-width:640px){#app.app-shell:has(.chat-active){height:calc(100dvh - 40px)}.auth.chat-active:has(.modern-composer){min-height:0;padding-bottom:var(--pc-nav-height)}}
 @media(max-width:360px){.composer-context{display:none}.composer-toolbar .chat-send{margin-left:auto}}
 @media(prefers-reduced-motion:reduce){.assistant-thinking>span{animation:none}.reply-action{transition:none}}
