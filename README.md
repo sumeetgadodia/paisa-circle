@@ -24,6 +24,7 @@ supabase link --project-ref mmljpcwyzoeqsgprvfor
 supabase db push
 supabase secrets set GEMINI_API_KEY=your_key GEMINI_MODEL=gemini-3.1-flash-lite
 supabase functions deploy expense-intake
+supabase functions deploy phone-access
 ```
 
 In Supabase Dashboard → Authentication → URL Configuration, add the final
@@ -34,12 +35,12 @@ to production.
 
 ## Local development and verification
 
-This is a connected local web app, not a deployed service. Phone/password
-signup currently skips phone verification and uses local-only SMS placeholders.
-Do not publish this configuration. A real SMS provider, verified phone ownership,
-account recovery, HTTPS host, production Supabase project, and production backup
-policy remain release prerequisites. Native Android/iOS clients and voice input
-are not included in this web release.
+The web app runs locally and on Vercel at https://paisa-circle-ten.vercel.app.
+Phone/password access currently skips phone verification; OTP is a later phase.
+The SMS placeholders in the local Supabase configuration must not be pushed to
+production. Verified phone ownership, recovery, monitoring and a managed backup
+policy remain follow-up work. Browser voice input is included; native
+device microphone permissions and contact access still need device testing.
 
 1. Start the local services: `supabase start`.
 2. Apply migrations without deleting data: `npm run db:migrate`.
@@ -141,11 +142,42 @@ Chat accepts natural payer replies such as “me”, “Dad paid”, or “share
 retained original; “undo” reverses it subject to role checks. Spending questions
 use database totals rather than numbers invented by the model. Admins can type
 “add 1000 to shared fund” or “give Dad 500 advance”; these actions require an
-explicit confirmation and do not transfer money between banks. Browser
-dictation is offered only when the browser provides SpeechRecognition; it is
-not a native voice client and has not been microphone-tested in this session.
+explicit confirmation and do not transfer money between banks.
+
+Tara is the clearly labelled AI persona. Her original generated portrait and
+generation record are documented in [portrait provenance](docs/tara-portrait.md).
+Each user has a separate conversation in each space. Database row policies
+restrict chat messages and drafts to their author, including against other
+space admins. Submitted expense records belong to the shared space. Tara opens
+in a dedicated chat view with a back button, without the dashboard navigation.
+Home and chat both offer Voice: browser speech recognition where available,
+with a MediaRecorder/Gemini fallback for supported browsers. Tap Voice to start
+and Stop to finish (45-second limit); review the transcript before sending it.
+Audio is not saved in app storage. Browser/provider speech services or Gemini
+process it for transcription. A synthetic WAV was tested through transcription,
+past-date extraction and database saving; a live microphone was not tested.
+
+Tap the space header, then **Manage this space**, to edit the name, type and
+goal, change the budget, manage members/invitations, or view shared funds.
+Only owners/admins can edit space details; changes are audited and scoped to
+the current space. The database suite includes authorization and retry checks.
 
 ## Product flow
+
+Phone entry defaults to +91, with a compact country-code selector and a separate
+number field. Pasted international numbers are normalized. One Continue flow
+uses the server-only `phone-access` endpoint to sign in or create an account;
+an existing account's password is never reset by this flow. The server lookup
+is restricted to service role and requests are rate limited. Deploy this
+endpoint and migration 024 together when a production release is approved.
+
+Setup has six steps: name, tracking type, space name, goal, optional budget,
+and optional invitations. Invite numbers are added individually and can be
+removed before creating the space. New-space setup reuses the saved user name.
+Setup actions stay outside the scrolling fields area and the layout follows
+the visual viewport for keyboard changes. Test real device keyboard behavior
+before release. Local checks: `node scripts/test-phone.mjs` and
+`node scripts/test-phone-access.mjs`.
 
 1. A family member writes a message or attaches a receipt.
 2. Gemini extracts merchant, amount, date and category.
@@ -164,5 +196,5 @@ origins/keys, hosting, monitoring, managed database and receipt backups, privacy
 and retention rules. Standard equal-share debt splitting is not implemented;
 the current settle-up model reimburses approved out-of-pocket household costs.
 Funds, advances and reimbursement buttons record events; they never execute bank
-transfers. Notifications/SMS delivery, native contact access and voice input
-remain separate integrations.
+transfers. Notifications/SMS delivery and native contact access remain separate
+integrations. Test voice permissions on target Android/iOS devices before release.

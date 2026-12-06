@@ -1,20 +1,20 @@
 /* Restore the original PaisaCircle dashboard language over the connected flow. */
-body:has(.dashboard-view){background:#e8efe9}
+body:has(.dashboard-view){background:#eeece8}
 .dashboard-view .restored-actions{display:grid;margin:20px 0 26px}.chat-active .restored-actions{display:none}
 .dashboard-view .auth-card{margin-top:20px!important}.dashboard-view h1{font:700 31px/1.1 Fraunces,serif!important;letter-spacing:-1px!important}
-.dashboard-view .welcome-space{margin:0 0 16px!important}.dashboard-view .welcome-space h2{font:700 12px 'DM Sans',sans-serif!important;letter-spacing:1px;text-transform:uppercase;color:#16755c!important}.dashboard-view .welcome-space>span{display:none}
-.app-shell:has(.dashboard-view){max-width:480px;background:#f6f7f2}
-.auth.dashboard-view:has(.expense-composer){background:#f6f7f2;padding:28px 20px 110px}
+.dashboard-view .welcome-space{margin:0 0 16px!important}.dashboard-view .welcome-space h2{font:700 12px 'DM Sans',sans-serif!important;letter-spacing:1px;text-transform:uppercase;color:#373568!important}.dashboard-view .welcome-space>span{display:none}
+.app-shell:has(.dashboard-view){max-width:480px;background:#f8f7f4}
+.auth.dashboard-view:has(.expense-composer){background:#f8f7f4;padding:28px 20px 110px}
 .dashboard-view .welcome-space{border:0!important;box-shadow:none!important;padding:0!important;background:transparent!important;margin:26px 0 20px!important}
-.dashboard-view .welcome-space>span{color:#16755c!important;font-weight:700}
+.dashboard-view .welcome-space>span{color:#373568!important;font-weight:700}
 .dashboard-view .welcome-space h2{font-size:25px!important}
-.dashboard-view .welcome-budget{background:#103b31!important;border:0!important;color:white!important;border-radius:24px!important;box-shadow:0 12px 36px #1a382f1a!important;padding:22px!important}
+.dashboard-view .welcome-budget{background:#373568!important;border:0!important;color:white!important;border-radius:24px!important;box-shadow:0 12px 36px #2524331a!important;padding:22px!important}
 .dashboard-view .budget-label,.dashboard-view .welcome-budget>strong{color:white!important}
-.dashboard-view .budget-label span,.dashboard-view .welcome-budget p,.dashboard-view .budget-totals{color:#c5dfd3!important}
+.dashboard-view .budget-label span,.dashboard-view .welcome-budget p,.dashboard-view .budget-totals{color:#ded9ef!important}
 .dashboard-view .welcome-budget>strong{font-size:34px!important}
 .dashboard-view .welcome-budget .progress{background:#ffffff2e!important;height:8px!important}
-.dashboard-view .welcome-budget .progress i{background:#abedb6!important}
-.dashboard-view .welcome-row{background:#fff;border-radius:15px!important;border-color:#dce6df!important;padding:16px!important}
-.dashboard-view h3{font:700 19px Fraunces,serif!important;color:#173831!important;letter-spacing:0!important}
+.dashboard-view .welcome-budget .progress i{background:#d6a45b!important}
+.dashboard-view .welcome-row{background:#fff;border-radius:15px!important;border-color:#e2deeb!important;padding:16px!important}
+.dashboard-view h3{font:700 19px Fraunces,serif!important;color:#252433!important;letter-spacing:0!important}
 .app-shell:has(.dashboard-view) #workspace-nav{max-width:480px}
-@media(min-width:640px){body:has(.dashboard-view){padding:20px}.app-shell:has(.dashboard-view){border-radius:30px;overflow:hidden;box-shadow:0 12px 36px #1a382f1a}.app-shell:has(.dashboard-view) #workspace-nav{bottom:20px;border-radius:0 0 30px 30px}}
+@media(min-width:640px){body:has(.dashboard-view){padding:20px}.app-shell:has(.dashboard-view){border-radius:30px;overflow:hidden;box-shadow:0 12px 36px #2524331a}.app-shell:has(.dashboard-view) #workspace-nav{bottom:20px;border-radius:0 0 30px 30px}}

@@ -7,3 +7,5 @@ scripts/fixtures/*.png
 .local-test-accounts.json
 android/.gradle/
 android/app/build/
+.vercel
+.env*

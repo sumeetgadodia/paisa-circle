@@ -40,3 +40,6 @@ auth_token = "local-development-only"
 
 [functions.expense-intake]
 verify_jwt = true
+
+[functions.phone-access]
+verify_jwt = false

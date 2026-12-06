@@ -22,6 +22,12 @@ const invitations=await rpc('my_invitations',member,{});assert.equal(invitations
 await denied('another user cannot accept an invitation',()=>rpc('respond_invitation',outsider,{invitation_id:invitations[0].id,accept:true}));
 await rpc('respond_invitation',member,{invitation_id:invitations[0].id,accept:true});
 assert.equal((await get('entities',member,'?id=eq.'+space)).length,1);pass('invited member accepts and sees the space');
+const spaceChange={target_entity:space,space_name:'Managed household demo',space_kind:'household',space_goal:'Understand our monthly expenses'};
+await denied('member cannot edit space details',()=>rpc('update_space_details',member,spaceChange));
+await denied('outsider cannot edit space details',()=>rpc('update_space_details',outsider,spaceChange));
+await denied('invalid space type is rejected',()=>rpc('update_space_details',owner,{...spaceChange,space_kind:'invalid'}));
+await rpc('update_space_details',owner,spaceChange);await rpc('update_space_details',owner,spaceChange);
+const updatedSpace=(await get('entities',owner,'?id=eq.'+space))[0];assert.equal(updatedSpace.name,spaceChange.space_name);assert.equal(updatedSpace.goal,spaceChange.space_goal);assert.equal((await get('audit_logs',owner,'?scope_entity_id=eq.'+space+'&action=eq.space.updated')).length,1);pass('space edits persist, are audited, and tolerate retries');
 const viewerInv=(await rpc('my_invitations',viewer,{}))[0];await rpc('respond_invitation',viewer,{invitation_id:viewerInv.id,accept:false});assert.equal((await rpc('my_invitations',viewer,{})).length,0);pass('declining invitation leaves space private');
 await rpc('invite_person',owner,{target_entity:space,phone:viewer.phone,invite_role:'viewer'});const vi=(await rpc('my_invitations',viewer,{}))[0];await rpc('respond_invitation',viewer,{invitation_id:vi.id,accept:true});
 const item=(u,amount=12000,source='member')=>({merchant:'Integration expense',amount_minor:amount,category:'Groceries',expense_date:'2026-12-05',payer_user_id:u.user.id,payment_source:source,currency:'INR'});

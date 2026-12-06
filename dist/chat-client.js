@@ -9,21 +9,24 @@ window.PaisaChat={async mount({api,base,key,space,people,user,form,composer,mone
  const state={messages:saved?.messages||[],drafts:saved?.drafts||[],metadata:saved?.metadata||{}};
  state.messages=state.messages.filter(m=>!(m.role==='assistant'&&!m.kind&&/^Hi .+ — what did you spend\? Send a note or attach a receipt\.$/.test(m.text)));
  state.metadata.batchKey||=crypto.randomUUID();
- let active=true,busy=false,queue=Promise.resolve(),timer,rawReceipt=null,lastRetry=null,recognition,scrollFrame,followLatest=true;
+ let active=true,busy=false,queue=Promise.resolve(),timer,rawReceipt=null,lastRetry=null,voiceControl,voiceBusy=false,scrollFrame,followLatest=true;
  const canWrite=people.some(p=>p.user_id===user.id&&p.role!=='viewer');
  const admin=people.some(p=>p.user_id===user.id&&['owner','admin'].includes(p.role));
  const surface=document.querySelector('.auth');
  surface.querySelector('.restored-chat-head')?.remove();
  const header=document.createElement('header');header.className='restored-chat-head modern-chat-head';
- header.innerHTML='<button type="button" class="chat-back" aria-label="Back to home">'+icon('m15 18-6-6 6-6')+'</button><div><h2>Expense assistant</h2><small></small></div><span class="chat-save-state" role="status"></span>';
- header.querySelector('button').onclick=home;header.querySelector('small').textContent=space.name;surface.prepend(header);
+ header.innerHTML='<button type="button" class="chat-back" aria-label="Back to home">'+icon('m15 18-6-6 6-6')+'</button><span class="tara-avatar"><img src="assets/tara-avatar.jpg" width="32" height="32" alt="Tara, your AI assistant"></span><div><h2>Tara <span class="assistant-label">PaisaCircle AI</span></h2><small></small></div><span class="chat-save-state" role="status"></span>';
+ header.querySelector('button').onclick=()=>{input.blur();home()};header.querySelector('small').textContent='Private chat · '+space.name;surface.prepend(header);
  const sync=header.querySelector('.chat-save-state');
  const thread=document.createElement('div');thread.className='conversation modern-conversation';thread.setAttribute('role','log');thread.setAttribute('aria-label','Expense conversation');thread.setAttribute('aria-live','polite');
- composer.className='expense-composer modern-composer';composer.innerHTML='<textarea id="first-expenses" name="message" rows="1" maxlength="4000" aria-label="Message the expense assistant" placeholder="Message your expense assistant…"></textarea><div class="composer-toolbar"><div class="composer-tools"></div><small class="composer-context"></small><button type="submit" class="chat-send" aria-label="Send message">'+icon('m12 19 0-14m-5 5 5-5 5 5')+'</button></div>';
- const input=composer.querySelector('textarea'),sendButton=composer.querySelector('[type=submit]'),tools=composer.querySelector('.composer-tools'),context=composer.querySelector('.composer-context');
+ composer.className='expense-composer modern-composer';composer.innerHTML='<textarea id="first-expenses" name="message" rows="1" maxlength="4000" aria-label="Message Tara" placeholder="Tell Tara what you spent…"></textarea><div class="composer-toolbar"><div class="composer-tools"></div><small class="composer-context"></small><button type="submit" class="chat-send" aria-label="Send message">'+icon('m12 19 0-14m-5 5 5-5 5 5')+'</button></div>';
+ const input=composer.querySelector('textarea'),sendButton=composer.querySelector('[type=submit]'),tools=composer.querySelector('.composer-tools'),context=composer.querySelector('.composer-context');sendButton.innerHTML=window.PaisaIcons.send;
+ const viewport=window.visualViewport,app=surface.closest('#app');let viewportFrame;
+ const syncViewport=()=>{if(!active)return;app.style.setProperty('--pc-chat-height',(viewport?.height||window.innerHeight)+'px');cancelAnimationFrame(viewportFrame);if(followLatest)viewportFrame=requestAnimationFrame(()=>{if(active)thread.scrollTop=thread.scrollHeight})};
+ viewport?.addEventListener('resize',syncViewport);window.addEventListener('resize',syncViewport);syncViewport();
  const attachment=document.createElement('div');attachment.className='chat-attachment';attachment.hidden=true;
  composer.prepend(attachment);
- const attach=document.createElement('button');attach.type='button';attach.className='composer-tool';attach.setAttribute('aria-label','Attach a receipt');attach.innerHTML=icon('m8 12 6-6a3 3 0 0 1 4 4l-8 8a5 5 0 0 1-7-7l9-9m-5 12 7-7');tools.append(attach);
+ const attach=document.createElement('button');attach.type='button';attach.className='composer-tool';attach.setAttribute('aria-label','Attach a receipt');attach.innerHTML=window.PaisaIcons.attach;tools.append(attach);
  const newReply=document.createElement('button');newReply.type='button';newReply.className='new-reply';newReply.textContent='New reply ↓';newReply.hidden=true;
  const footer=document.createElement('div');footer.className='chat-footnote';footer.textContent='Shared with your space only after you confirm payment.';
  form.replaceChildren(thread,newReply,composer,footer);
@@ -32,12 +35,12 @@ window.PaisaChat={async mount({api,base,key,space,people,user,form,composer,mone
  function saveState(){clearTimeout(timer);if(!isCurrentUser())return Promise.resolve();const snapshot={entity_id:space.id,user_id:user.id,messages:clone(state.messages.slice(-80)),drafts:clone(state.drafts),metadata:clone(state.metadata),updated_at:new Date().toISOString()};try{sessionStorage.setItem(cacheKey,JSON.stringify(snapshot))}catch{}sync.textContent='Saving chat';queue=queue.catch(()=>{}).then(async()=>{if(!isCurrentUser())return;await api('/rest/v1/chat_sessions?on_conflict=entity_id,user_id',snapshot);if(active)sync.textContent='Chat saved'}).catch(error=>{if(active){sync.textContent='Not synced';sync.title=error.message}});return queue}
  function message(text,kind='text',extra={}){const entry={id:crypto.randomUUID(),role:'assistant',kind,text,...extra};state.messages.push(entry);state.messages=state.messages.slice(-80);render();saveState();return entry}
  function userMessage(text){followLatest=true;return message(text,'text',{role:'user'})}
- function actionButton(label,fn,style='reply-action'){const button=document.createElement('button');button.type='button';button.className=style;button.textContent=label;button.disabled=busy;button.onclick=async()=>{if(busy)return;try{await fn()}catch(error){message(error.message,'error')}};return button}
+ function actionButton(label,fn,style='reply-action'){const button=document.createElement('button');button.type='button';button.className=style;button.textContent=label;button.disabled=busy||voiceBusy;button.onclick=async()=>{if(busy||voiceBusy)return;try{await fn()}catch(error){message(error.message,'error')}};return button}
  function appendChoices(node,options){const choices=document.createElement('div');choices.className='conversation-choices';for(const [label,fn]of options)choices.append(actionButton(label,fn));node.append(choices)}
  function render(){
   if(!active)return;const nearBottom=followLatest||thread.scrollHeight-thread.clientHeight-thread.scrollTop<100;const previous=thread.scrollTop;
   thread.replaceChildren();
-  if(!state.messages.length){const intro=document.createElement('section');intro.className='chat-empty';intro.innerHTML='<div class="assistant-mark">✦</div><h3>What did you spend?</h3><p>Start with a word, a receipt, or your whole day.</p>';appendChoices(intro,['Groceries','Internet bill','Taxi'].map(text=>[text,()=>send(text)]));thread.append(intro)}
+  if(!state.messages.length){const intro=document.createElement('section');intro.className='chat-empty';intro.innerHTML='<img class="tara-welcome-avatar" src="assets/tara-avatar.jpg" width="72" height="72" alt="Tara, your AI assistant"><h3>Hi, I’m Tara.</h3><p>Tell me what you spent, say it out loud, or send a receipt.</p>';appendChoices(intro,['Groceries','Internet bill','Taxi'].map(text=>[text,()=>send(text)]));thread.append(intro)}
   for(const entry of state.messages){const row=document.createElement('article');row.className='conversation-message '+(entry.role==='user'?'user':'assistant')+' message-'+(entry.kind||'text');row.dataset.messageId=entry.id;const text=document.createElement('div');text.className='message-copy';text.textContent=entry.text;row.append(text);
    if(entry.kind==='draft'&&entry.id===state.metadata.activePrompt&&state.drafts.length){
     if(state.metadata.editingId){appendChoices(row,[['Confirm correction',correctSaved],['Keep original',()=>discard('Kept the saved expense unchanged.')]]);}
@@ -59,15 +62,15 @@ window.PaisaChat={async mount({api,base,key,space,people,user,form,composer,mone
    thread.append(row);
   }
   if(busy){const thinking=document.createElement('div');thinking.className='assistant-thinking';thinking.setAttribute('role','status');thinking.innerHTML='<span></span><span></span><span></span><small>Working on it</small>';thread.append(thinking)}
-  sendButton.disabled=busy||!canWrite||(!input.value.trim()&&!state.metadata.receiptId);attach.disabled=busy||!canWrite;input.disabled=!canWrite;
+  sendButton.disabled=busy||voiceBusy||!canWrite||(!input.value.trim()&&!state.metadata.receiptId);if(voiceControl&&!voiceBusy)voiceButton.disabled=busy||!canWrite;attach.disabled=busy||voiceBusy||!canWrite;input.disabled=!canWrite;
   if(!canWrite)context.textContent='Read-only access';else if(busy)context.textContent='Understanding your message…';else if(state.metadata.editingId)context.textContent='Confirm the correction above';else if(state.drafts.some(d=>!Number(d.amount)))context.textContent='Waiting for amount';else if(state.drafts.length)context.textContent='Type who paid, or choose above';else context.textContent='Enter to send · Shift + Enter for a new line';
-  input.placeholder=state.metadata.editingId?'Anything else to change?':state.drafts.some(d=>!Number(d.amount))?'How much was it?':state.drafts.length?'Who paid? You can say “Dad paid”…':'Message your expense assistant…';
+  input.placeholder=state.metadata.editingId?'Anything else to change?':state.drafts.some(d=>!Number(d.amount))?'How much was it?':state.drafts.length?'Who paid? You can say “Dad paid”…':'Message Tara…';
   cancelAnimationFrame(scrollFrame);
   if(nearBottom){followLatest=true;scrollFrame=requestAnimationFrame(()=>{if(active)thread.scrollTop=thread.scrollHeight});newReply.hidden=true}else{thread.scrollTop=previous;newReply.hidden=false}
   const receiptName=state.metadata.receiptName;attachment.hidden=!state.metadata.receiptId;if(!attachment.hidden){attachment.replaceChildren();const label=document.createElement('span');label.textContent=receiptName||'Receipt attached';attachment.append(label,actionButton('×',()=>{rawReceipt=null;delete state.metadata.receiptId;delete state.metadata.receiptName;render();saveState()},'remove-attachment'))}
  }
  thread.onscroll=()=>{followLatest=thread.scrollHeight-thread.clientHeight-thread.scrollTop<100;if(followLatest)newReply.hidden=true};newReply.onclick=()=>{followLatest=true;thread.scrollTop=thread.scrollHeight;newReply.hidden=true};
- input.value=state.metadata.composer||'';input.oninput=()=>{input.style.height='auto';input.style.height=Math.min(124,input.scrollHeight)+'px';state.metadata.composer=input.value;sendButton.disabled=busy||!canWrite||(!input.value.trim()&&!state.metadata.receiptId);clearTimeout(timer);timer=setTimeout(saveState,500)};
+ input.value=state.metadata.composer||'';input.oninput=()=>{input.style.height='auto';input.style.height=Math.min(124,Math.max(44,input.scrollHeight))+'px';state.metadata.composer=input.value;sendButton.disabled=busy||voiceBusy||!canWrite||(!input.value.trim()&&!state.metadata.receiptId);clearTimeout(timer);timer=setTimeout(saveState,500)};
  input.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();form.requestSubmit()}};
  function setBusy(value){busy=value;render()}
  function discard(text='Discarded. What would you like to add instead?'){state.drafts=[];state.metadata.batchKey=crypto.randomUUID();for(const key of ['activePrompt','editingId','payer','receiptId','receiptName','moneyDraft'])delete state.metadata[key];for(const e of state.messages)if(['money_confirm','money_person'].includes(e.kind))e.resolved=true;message(typeof text==='string'?text:'Discarded. Nothing was saved.');input.focus()}
@@ -116,14 +119,14 @@ window.PaisaChat={async mount({api,base,key,space,people,user,form,composer,mone
    const total=result.reduce((n,e)=>n+Number(e.amount_minor),0),payerName=payer.userId===user.id?'You':person(payer.userId)?.display_name||'Member';
    message(`Saved ${money(total)}${result.length>1?' across '+result.length+' expenses':''}. ${payer.source==='shared_fund'?'Paid from shared funds.':payer.source==='advance'?payerName+' paid from their advance.':payerName+' paid.'}\n${result.every(e=>e.status==='approved')?'Approved and included in your spending.':'Sent to an admin for approval.'}`,'saved',{expenseIds:result.map(e=>e.id)});
    for(const d of suggestions){const expense=result.find(e=>e.merchant===d.merchant);if(expense)message(`${d.merchant} may repeat ${d.recurrence}. Save a reminder?`,'recurrence',{expenseId:expense.id,frequency:d.recurrence})}
-   await saveState();
+   saveState();
   }catch(e){const hint=/advance balance/i.test(e.message)?' Say “'+(payer.userId===user.id?'I paid out of pocket':person(payer.userId)?.display_name+' paid out of pocket')+'” to use personal money, or record an advance top-up.':/shared funds/i.test(e.message)?' An admin can add funds here by typing “add 1000 to shared fund”.':'';message(e.message+hint+' Your draft is still here.','error')}finally{setBusy(false)}
  }
  function payerFromText(text){const normalized=text.trim().toLowerCase().replace(/[.!]$/,'');if(/^(shared funds?|from (?:the )?shared funds?|paid from (?:the )?shared funds?)$/.test(normalized))return{userId:user.id,source:'shared_fund'};let p;if(/^(me|i paid|i did|my money|paid by me)$/.test(normalized))p=person(user.id);else p=people.find(p=>[p.display_name.toLowerCase(),p.display_name.toLowerCase()+' paid','paid by '+p.display_name.toLowerCase()].includes(normalized));if(!p)return null;return{userId:p.user_id,source:Number(state.metadata.advances?.[p.user_id]||0)>0?'advance':'member'}}
  async function send(text=input.value){
-  text=String(text||'').trim();if(!active||busy||!isCurrentUser()||(!text&&!state.metadata.receiptId))return;
+  text=String(text||'').trim();if(!active||busy||voiceBusy||!isCurrentUser()||(!text&&!state.metadata.receiptId))return;
   if(!canWrite){message('Your role is view-only. Ask an admin if you need to add expenses.');return}
-  input.value='';input.style.height='';state.metadata.composer='';userMessage(text||'Receipt attached');
+  voiceStatus.textContent='';input.focus({preventScroll:true});input.value='';input.style.height='';state.metadata.composer='';userMessage(text||'Receipt attached');
   if(/^cancel$/i.test(text)&&state.metadata.moneyDraft){state.metadata.moneyDraft=null;for(const e of state.messages)if(['money_confirm','money_person'].includes(e.kind))e.resolved=true;message('Cancelled the money record. Your expense draft is unchanged.');if(state.drafts.length)await presentDraft();return}
   if(/^(cancel|discard|start over)$/i.test(text)){discard();return}
   if(/^(undo|undo last|undo last expense|undo that)$/i.test(text)){askUndo();return}
@@ -145,20 +148,23 @@ window.PaisaChat={async mount({api,base,key,space,people,user,form,composer,mone
    if(!result.expenses?.length){message(result.nextQuestion||'What did you spend on? You can start with “groceries” or attach a receipt.');lastRetry=null;return}
    state.drafts=result.expenses.map(e=>({merchant:e.merchant||e.category||'Expense',amount:e.amount,currency:e.currency||'INR',date:e.expenseDate||e.date||new Date().toLocaleDateString('en-CA'),category:e.category||'Other',duplicateOf:state.metadata.editingId?null:e.duplicateOf,recurrence:e.recurrence}));
    if(result.payerUserId){let source=result.paymentSource;if(!source){const entries=await rpc('member_advance_balances',{target_entity:space.id});source=Number(entries.find(e=>e.user_id===result.payerUserId)?.balance_minor||0)>0?'advance':'member'}const payer={userId:result.payerUserId,source};if(state.metadata.editingId)state.metadata.editingPayment=payer;else state.metadata.payer=payer}
-   rawReceipt=null;lastRetry=null;await saveState();
+   rawReceipt=null;lastRetry=null;saveState();
    const complete=state.drafts.every(d=>Number(d.amount)>0&&!d.duplicateOf&&d.currency==='INR');
    if(complete&&state.metadata.payer&&!state.metadata.editingId){const payer=state.metadata.payer;setBusy(false);await saveExpenses(payer)}else await presentDraft();
   }catch(e){message(e.message,'error')}finally{setBusy(false)}
  }
+ composer.addEventListener('click',event=>{if(canWrite&&!event.target.closest('button,textarea'))input.focus()});
  form.onsubmit=e=>{e.preventDefault();send()};
  attach.onclick=()=>document.querySelector('#receipt-input').click();
- document.querySelector('#receipt-input').onchange=async e=>{const file=e.target.files[0];if(!file)return;if(file.size>5*1024*1024||!['image/png','image/jpeg','image/webp'].includes(file.type)){message('Choose a JPG, PNG or WebP receipt smaller than 5 MB.','error');return}setBusy(true);try{const path=space.id+'/'+user.id+'/'+crypto.randomUUID();const r=await fetch(base+'/storage/v1/object/receipts/'+path,{method:'POST',headers:{apikey:key,Authorization:'Bearer '+getAccessToken(),'content-type':file.type},body:file,signal:AbortSignal.timeout(20000)});if(!r.ok)throw Error('Receipt upload failed. Please try again.');const assets=await api('/rest/v1/receipt_assets',{entity_id:space.id,storage_path:path,content_type:file.type,byte_size:file.size,created_by:user.id});state.metadata.receiptId=assets[0].id;state.metadata.receiptName=file.name;rawReceipt=await new Promise(resolve=>{const reader=new FileReader();reader.onload=()=>resolve({imageBase64:String(reader.result).split(',')[1],mimeType:file.type});reader.readAsDataURL(file)});await saveState()}catch(error){message(error.message,'error')}finally{setBusy(false)}};
- const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
- if(Speech){const mic=document.createElement('button');mic.type='button';mic.className='composer-tool';mic.setAttribute('aria-label','Dictate a message');mic.innerHTML=icon('M12 2a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3m-7 9v1a7 7 0 0 0 14 0v-1m-7 8v3m-4 0h8');mic.onclick=()=>{recognition=new Speech();recognition.lang='en-IN';recognition.onresult=e=>{input.value=e.results[0][0].transcript;input.dispatchEvent(new Event('input'));input.focus()};recognition.onerror=()=>{message('Dictation isn’t available here. You can type your message instead.','error')};recognition.onend=()=>mic.classList.remove('listening');mic.classList.add('listening');recognition.start()};tools.append(mic)}
+ document.querySelector('#receipt-input').onchange=async e=>{const file=e.target.files[0];if(!file)return;if(file.size>5*1024*1024||!['image/png','image/jpeg','image/webp'].includes(file.type)){message('Choose a JPG, PNG or WebP receipt smaller than 5 MB.','error');return}setBusy(true);try{const path=space.id+'/'+user.id+'/'+crypto.randomUUID();const r=await fetch(base+'/storage/v1/object/receipts/'+path,{method:'POST',headers:{apikey:key,Authorization:'Bearer '+getAccessToken(),'content-type':file.type},body:file,signal:AbortSignal.timeout(20000)});if(!r.ok)throw Error('Receipt upload failed. Please try again.');const assets=await api('/rest/v1/receipt_assets',{entity_id:space.id,storage_path:path,content_type:file.type,byte_size:file.size,created_by:user.id});state.metadata.receiptId=assets[0].id;state.metadata.receiptName=file.name;rawReceipt=await new Promise(resolve=>{const reader=new FileReader();reader.onload=()=>resolve({imageBase64:String(reader.result).split(',')[1],mimeType:file.type});reader.readAsDataURL(file)});saveState()}catch(error){message(error.message,'error')}finally{setBusy(false)}};
+ const voiceButton=document.createElement('button');voiceButton.type='button';voiceButton.className='composer-tool chat-voice';voiceButton.disabled=!canWrite;tools.append(voiceButton);
+ const voiceStatus=document.createElement('p');voiceStatus.className='voice-status';composer.append(voiceStatus);
+ voiceControl=window.PaisaVoice.mount({button:voiceButton,input,status:voiceStatus,transcribe:audio=>api('/functions/v1/expense-intake',{entityId:space.id,...audio}),isCurrent:()=>active&&isCurrentUser(),onBusy:value=>{voiceBusy=value;render()}});
+ composer.insertBefore(attach,input);composer.append(voiceButton,sendButton,voiceStatus);composer.querySelector('.composer-toolbar').remove();input.placeholder='Message Tara…';
  if(state.drafts.length){const entry={id:crypto.randomUUID(),kind:'resume',role:'assistant',text:'Your unfinished expense is saved. Pick up where you left off.'};state.messages.push(entry);state.metadata.activePrompt=entry.id}
  else if(state.messages.at(-1)?.role==='user'){const previous=state.messages.at(-1).text;lastRetry=()=>send(previous);state.messages.push({id:crypto.randomUUID(),kind:'error',role:'assistant',text:'Your last message wasn’t finished. You can retry it without starting over.'})}
  else if(state.messages.at(-1)?.kind==='error'){const previous=[...state.messages].reverse().find(m=>m.role==='user');if(previous)lastRetry=()=>send(previous.text)}
  render();
- return{submit:()=>send(),flush:saveState,reveal:()=>{followLatest=true;render()},destroy:()=>{active=false;clearTimeout(timer);cancelAnimationFrame(scrollFrame);recognition?.stop()}};
+ return{submit:()=>send(),submitText:text=>send(text),flush:saveState,reveal:()=>{followLatest=true;syncViewport();render()},destroy:()=>{active=false;clearTimeout(timer);cancelAnimationFrame(scrollFrame);cancelAnimationFrame(viewportFrame);viewport?.removeEventListener('resize',syncViewport);window.removeEventListener('resize',syncViewport);voiceControl?.destroy()}};
 }};
 })();

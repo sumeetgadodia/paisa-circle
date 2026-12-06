@@ -4,7 +4,7 @@
 .chat-active .chat-expenses{display:block;border:0;border-radius:0;background:transparent;box-shadow:none;margin:10px 0}
 .chat-active .chat-expense{background:transparent;border:0;border-radius:0;padding:4px 0 8px;box-shadow:none}
 .chat-active .chat-expense>b{font-size:14px;font-weight:600}
-.chat-active .chat-expense>span{display:inline;margin-left:8px;color:#53674f;font-size:13px}
+.chat-active .chat-expense>span{display:inline;margin-left:8px;color:#4c486b;font-size:13px}
 .chat-active .chat-expense>small{background:transparent;padding:0;border:0;font-size:12px;color:#826842}
 .chat-active .chat-expense summary{display:inline-block;margin:2px 0 0;font-size:11px}
 .conversation-choices{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
@@ -14,4 +14,4 @@
 .starter-choices[hidden]{display:none}
 .chat-active .conversation-message{scroll-margin-bottom:180px}
 .chat-controls[hidden]{display:none}
-.payer-choices{display:flex;gap:8px;flex-wrap:wrap}.shared-fund-panel{background:white;border:1px solid #dce6df;border-radius:16px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:16px;margin:0 0 24px}.shared-fund-panel small{display:block;color:#66766f;font-size:11px;margin-top:4px}.shared-fund-panel>strong{margin-left:auto}.space-members{display:none}.auth[data-view=people] .space-members{display:block}.chat-active .space-members{display:none}
+.payer-choices{display:flex;gap:8px;flex-wrap:wrap}.shared-fund-panel{background:white;border:1px solid #e2deeb;border-radius:16px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:16px;margin:0 0 24px}.shared-fund-panel small{display:block;color:#737080;font-size:11px;margin-top:4px}.shared-fund-panel>strong{margin-left:auto}.space-members{display:none}.auth[data-view=people] .space-members{display:block}.chat-active .space-members{display:none}
