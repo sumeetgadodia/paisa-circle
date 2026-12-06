@@ -51,7 +51,8 @@ are not included in this web release.
 Browser-safe connection settings are in `dist/config.js`. Gemini secrets belong
 only in the Edge Function environment. The UI keeps the original mobile shell;
 `workflows.js` implements the connected Activity, Approvals, People and detail
-screens. `account.js` handles auth, onboarding, space selection and conversation.
+screens. `account.js` handles auth, onboarding and space selection;
+`chat-client.js` owns the conversation, receipt attachment and saved drafts.
 `ui.css` is generated from the named source stylesheets by the build script.
 
 - `npm test`: creates isolated dummy owner/member/viewer/outsider accounts and
@@ -61,10 +62,14 @@ screens. `account.js` handles auth, onboarding, space selection and conversation
   to test short starts, amount corrections, duplicates, past dates and images.
   Requires Pillow in the local Python environment.
 - `npm run db:lint`: checks the local Postgres function schema.
-- `npm run backup:local`: exports local public/auth schemas and data into an
-  ignored, owner-readable `backups/` file. It contains private auth and expense
-  data. Receipt blobs require a separate storage-volume backup. Restore into a
-  separate local database to validate a backup before relying on it.
+- `npm run backup:local`: exports public/auth/storage schemas and data plus the
+  local receipt volume into two ignored, owner-readable `backups/` files. Keep
+  the database dump and receipt archive together. These contain private data;
+  restore into a separate compatible local stack to validate them. A local
+  database restore was verified on 6 December 2026 in an isolated temporary
+  database: user, expense and storage-object counts matched. The paired receipt
+  archive was checked for readability; a full storage-service restore remains
+  a separate production recovery exercise.
 
 Tests retain clearly named local fixture spaces for inspection. They do not
 send SMS, invite external people, charge accounts, or deploy anything.
@@ -130,6 +135,15 @@ strictly structured intake object. Complete entries use one payer confirmation.
 Owner/admin submissions auto-approve; member submissions wait for review.
 Short starters and amount-only corrections use a deterministic fast path.
 The function has per-user throttling, an upstream timeout and response checks.
+
+Chat accepts natural payer replies such as “me”, “Dad paid”, or “shared fund”.
+“Actually 900” can correct the last saved expense, with confirmation and a
+retained original; “undo” reverses it subject to role checks. Spending questions
+use database totals rather than numbers invented by the model. Admins can type
+“add 1000 to shared fund” or “give Dad 500 advance”; these actions require an
+explicit confirmation and do not transfer money between banks. Browser
+dictation is offered only when the browser provides SpeechRecognition; it is
+not a native voice client and has not been microphone-tested in this session.
 
 ## Product flow
 

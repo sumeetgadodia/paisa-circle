@@ -1,0 +1,164 @@
+(()=>{
+const clone=value=>JSON.parse(JSON.stringify(value));
+const icon=(path)=>`<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;
+window.PaisaChat={async mount({api,base,key,space,people,user,form,composer,money,openExpense,home,isCurrentUser,getAccessToken}){
+ const rpc=(name,args)=>api('/rest/v1/rpc/'+name,args);
+ const remote=(await api(`/rest/v1/chat_sessions?entity_id=eq.${space.id}&user_id=eq.${user.id}`,null,'GET'))[0];
+ const cacheKey='pc-chat:'+space.id+':'+user.id;let local=null;try{local=JSON.parse(sessionStorage.getItem(cacheKey)||'null')}catch{}
+ const saved=local&&(!remote||local.updated_at>remote.updated_at)?local:remote;
+ const state={messages:saved?.messages||[],drafts:saved?.drafts||[],metadata:saved?.metadata||{}};
+ state.messages=state.messages.filter(m=>!(m.role==='assistant'&&!m.kind&&/^Hi .+ — what did you spend\? Send a note or attach a receipt\.$/.test(m.text)));
+ state.metadata.batchKey||=crypto.randomUUID();
+ let active=true,busy=false,queue=Promise.resolve(),timer,rawReceipt=null,lastRetry=null,recognition,scrollFrame,followLatest=true;
+ const canWrite=people.some(p=>p.user_id===user.id&&p.role!=='viewer');
+ const admin=people.some(p=>p.user_id===user.id&&['owner','admin'].includes(p.role));
+ const surface=document.querySelector('.auth');
+ surface.querySelector('.restored-chat-head')?.remove();
+ const header=document.createElement('header');header.className='restored-chat-head modern-chat-head';
+ header.innerHTML='<button type="button" class="chat-back" aria-label="Back to home">'+icon('m15 18-6-6 6-6')+'</button><div><h2>Expense assistant</h2><small></small></div><span class="chat-save-state" role="status"></span>';
+ header.querySelector('button').onclick=home;header.querySelector('small').textContent=space.name;surface.prepend(header);
+ const sync=header.querySelector('.chat-save-state');
+ const thread=document.createElement('div');thread.className='conversation modern-conversation';thread.setAttribute('role','log');thread.setAttribute('aria-label','Expense conversation');thread.setAttribute('aria-live','polite');
+ composer.className='expense-composer modern-composer';composer.innerHTML='<textarea id="first-expenses" name="message" rows="1" maxlength="4000" aria-label="Message the expense assistant" placeholder="Message your expense assistant…"></textarea><div class="composer-toolbar"><div class="composer-tools"></div><small class="composer-context"></small><button type="submit" class="chat-send" aria-label="Send message">'+icon('m12 19 0-14m-5 5 5-5 5 5')+'</button></div>';
+ const input=composer.querySelector('textarea'),sendButton=composer.querySelector('[type=submit]'),tools=composer.querySelector('.composer-tools'),context=composer.querySelector('.composer-context');
+ const attachment=document.createElement('div');attachment.className='chat-attachment';attachment.hidden=true;
+ composer.prepend(attachment);
+ const attach=document.createElement('button');attach.type='button';attach.className='composer-tool';attach.setAttribute('aria-label','Attach a receipt');attach.innerHTML=icon('m8 12 6-6a3 3 0 0 1 4 4l-8 8a5 5 0 0 1-7-7l9-9m-5 12 7-7');tools.append(attach);
+ const newReply=document.createElement('button');newReply.type='button';newReply.className='new-reply';newReply.textContent='New reply ↓';newReply.hidden=true;
+ const footer=document.createElement('div');footer.className='chat-footnote';footer.textContent='Shared with your space only after you confirm payment.';
+ form.replaceChildren(thread,newReply,composer,footer);
+ const dateLabel=value=>{if(!value)return'Today';const today=new Date().toLocaleDateString('en-CA');if(value===today)return'Today';return new Date(value+'T12:00:00').toLocaleDateString('en-IN',{day:'numeric',month:'short'})};
+ const person=id=>people.find(p=>p.user_id===id);
+ function saveState(){clearTimeout(timer);if(!isCurrentUser())return Promise.resolve();const snapshot={entity_id:space.id,user_id:user.id,messages:clone(state.messages.slice(-80)),drafts:clone(state.drafts),metadata:clone(state.metadata),updated_at:new Date().toISOString()};try{sessionStorage.setItem(cacheKey,JSON.stringify(snapshot))}catch{}sync.textContent='Saving chat';queue=queue.catch(()=>{}).then(async()=>{if(!isCurrentUser())return;await api('/rest/v1/chat_sessions?on_conflict=entity_id,user_id',snapshot);if(active)sync.textContent='Chat saved'}).catch(error=>{if(active){sync.textContent='Not synced';sync.title=error.message}});return queue}
+ function message(text,kind='text',extra={}){const entry={id:crypto.randomUUID(),role:'assistant',kind,text,...extra};state.messages.push(entry);state.messages=state.messages.slice(-80);render();saveState();return entry}
+ function userMessage(text){followLatest=true;return message(text,'text',{role:'user'})}
+ function actionButton(label,fn,style='reply-action'){const button=document.createElement('button');button.type='button';button.className=style;button.textContent=label;button.disabled=busy;button.onclick=async()=>{if(busy)return;try{await fn()}catch(error){message(error.message,'error')}};return button}
+ function appendChoices(node,options){const choices=document.createElement('div');choices.className='conversation-choices';for(const [label,fn]of options)choices.append(actionButton(label,fn));node.append(choices)}
+ function render(){
+  if(!active)return;const nearBottom=followLatest||thread.scrollHeight-thread.clientHeight-thread.scrollTop<100;const previous=thread.scrollTop;
+  thread.replaceChildren();
+  if(!state.messages.length){const intro=document.createElement('section');intro.className='chat-empty';intro.innerHTML='<div class="assistant-mark">✦</div><h3>What did you spend?</h3><p>Start with a word, a receipt, or your whole day.</p>';appendChoices(intro,['Groceries','Internet bill','Taxi'].map(text=>[text,()=>send(text)]));thread.append(intro)}
+  for(const entry of state.messages){const row=document.createElement('article');row.className='conversation-message '+(entry.role==='user'?'user':'assistant')+' message-'+(entry.kind||'text');row.dataset.messageId=entry.id;const text=document.createElement('div');text.className='message-copy';text.textContent=entry.text;row.append(text);
+   if(entry.kind==='draft'&&entry.id===state.metadata.activePrompt&&state.drafts.length){
+    if(state.metadata.editingId){appendChoices(row,[['Confirm correction',correctSaved],['Keep original',()=>discard('Kept the saved expense unchanged.')]]);}
+    else{
+     const payer=document.createElement('div');payer.className='conversation-choices payer-choices';
+     for(const p of people){const balance=Number(state.metadata.advances?.[p.user_id]||0),label=(p.user_id===user.id?'Me':p.display_name)+(balance>0?' · advance':'');payer.append(actionButton(label,()=>saveExpenses({userId:p.user_id,source:balance>0?'advance':'member'})))}
+     payer.append(actionButton('Shared fund',()=>saveExpenses({userId:user.id,source:'shared_fund'})));row.append(payer);
+     const edit=document.createElement('div');edit.className='draft-tools';edit.append(actionButton('Change details',()=>{message('Tell me what to change — for example, “actually 900” or “yesterday”.');input.focus()}),actionButton('Discard',discard));row.append(edit);
+    }
+   }
+   if(entry.kind==='duplicate'&&entry.id===state.metadata.activePrompt){appendChoices(row,[['Keep separate',()=>{state.drafts.forEach(d=>d.duplicateOf=null);presentDraft()}],['Skip duplicates',()=>{state.drafts=state.drafts.filter(d=>!d.duplicateOf);if(state.drafts.length)presentDraft();else discard('Skipped the duplicates. Nothing was added.')}]]);}
+   if(entry.kind==='saved'){const ids=entry.expenseIds||[];const choices=[['View expense',()=>openExpense(ids[0])]];if(ids.some(id=>state.metadata.lastSavedIds?.includes(id)))choices.push(['Undo',askUndo]);appendChoices(row,choices)}
+   if(entry.kind==='undo'&&entry.id===state.metadata.activePrompt)appendChoices(row,[['Undo entry',undo],['Keep it',()=>{state.metadata.activePrompt=null;message('Kept your expense.')}]]);
+   if(entry.kind==='recurrence'&&!entry.resolved)appendChoices(row,[[`Mark ${entry.frequency}`,()=>setRecurrence(entry,true)],['One-off',()=>setRecurrence(entry,false)]]);
+   if(entry.kind==='resume'&&entry.id===state.metadata.activePrompt)appendChoices(row,[['Continue draft',presentDraft],['Discard',discard]]);
+   if(entry.kind==='money_person'&&!entry.resolved)appendChoices(row,people.map(p=>[p.display_name,()=>{entry.resolved=true;stageMoney({...entry.command,targetUser:p.user_id})}]));
+   if(entry.kind==='money_confirm'&&!entry.resolved)appendChoices(row,[['Confirm record',()=>recordMoney(entry)],['Cancel',()=>{entry.resolved=true;state.metadata.moneyDraft=null;message('Cancelled. No money record was changed.')}]]);
+   if(entry.kind==='error'&&entry.id===state.messages.at(-1)?.id&&lastRetry)appendChoices(row,[['Try again',()=>lastRetry()],['Edit message',()=>input.focus()]]);
+   thread.append(row);
+  }
+  if(busy){const thinking=document.createElement('div');thinking.className='assistant-thinking';thinking.setAttribute('role','status');thinking.innerHTML='<span></span><span></span><span></span><small>Working on it</small>';thread.append(thinking)}
+  sendButton.disabled=busy||!canWrite||(!input.value.trim()&&!state.metadata.receiptId);attach.disabled=busy||!canWrite;input.disabled=!canWrite;
+  if(!canWrite)context.textContent='Read-only access';else if(busy)context.textContent='Understanding your message…';else if(state.metadata.editingId)context.textContent='Confirm the correction above';else if(state.drafts.some(d=>!Number(d.amount)))context.textContent='Waiting for amount';else if(state.drafts.length)context.textContent='Type who paid, or choose above';else context.textContent='Enter to send · Shift + Enter for a new line';
+  input.placeholder=state.metadata.editingId?'Anything else to change?':state.drafts.some(d=>!Number(d.amount))?'How much was it?':state.drafts.length?'Who paid? You can say “Dad paid”…':'Message your expense assistant…';
+  cancelAnimationFrame(scrollFrame);
+  if(nearBottom){followLatest=true;scrollFrame=requestAnimationFrame(()=>{if(active)thread.scrollTop=thread.scrollHeight});newReply.hidden=true}else{thread.scrollTop=previous;newReply.hidden=false}
+  const receiptName=state.metadata.receiptName;attachment.hidden=!state.metadata.receiptId;if(!attachment.hidden){attachment.replaceChildren();const label=document.createElement('span');label.textContent=receiptName||'Receipt attached';attachment.append(label,actionButton('×',()=>{rawReceipt=null;delete state.metadata.receiptId;delete state.metadata.receiptName;render();saveState()},'remove-attachment'))}
+ }
+ thread.onscroll=()=>{followLatest=thread.scrollHeight-thread.clientHeight-thread.scrollTop<100;if(followLatest)newReply.hidden=true};newReply.onclick=()=>{followLatest=true;thread.scrollTop=thread.scrollHeight;newReply.hidden=true};
+ input.value=state.metadata.composer||'';input.oninput=()=>{input.style.height='auto';input.style.height=Math.min(124,input.scrollHeight)+'px';state.metadata.composer=input.value;sendButton.disabled=busy||!canWrite||(!input.value.trim()&&!state.metadata.receiptId);clearTimeout(timer);timer=setTimeout(saveState,500)};
+ input.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();form.requestSubmit()}};
+ function setBusy(value){busy=value;render()}
+ function discard(text='Discarded. What would you like to add instead?'){state.drafts=[];state.metadata.batchKey=crypto.randomUUID();for(const key of ['activePrompt','editingId','payer','receiptId','receiptName','moneyDraft'])delete state.metadata[key];for(const e of state.messages)if(['money_confirm','money_person'].includes(e.kind))e.resolved=true;message(typeof text==='string'?text:'Discarded. Nothing was saved.');input.focus()}
+ async function presentDraft(){
+  state.metadata.activePrompt=null;
+  const missing=state.drafts.find(d=>!Number(d.amount));
+  if(missing){state.metadata.activePrompt=null;message(`How much did you spend on ${missing.merchant.toLowerCase()}?`);return}
+  if(state.drafts.some(d=>d.currency&&d.currency!=='INR')){message('This space records INR. Tell me the converted amount in INR before I save it.');return}
+  const advanceRows=await rpc('member_advance_balances',{target_entity:space.id});state.metadata.advances={};advanceRows.forEach(e=>state.metadata.advances[e.user_id]=Number(e.balance_minor));
+  let detail=state.drafts.map(d=>`${money(Math.round(Number(d.amount)*100))} for ${d.merchant.toLowerCase()} · ${dateLabel(d.date)}`).join('\n');
+  if(state.metadata.editingId&&state.metadata.editingPayment){const p=state.metadata.editingPayment;detail+='\nPaid by '+(p.userId===user.id?'you':person(p.userId)?.display_name||'member')+' · '+({member:'out of pocket',shared_fund:'shared funds',advance:'member advance'}[p.source]||p.source)}
+  const duplicate=state.drafts.some(d=>d.duplicateOf)&&!state.metadata.editingId;
+  const prompt=message(duplicate?`This looks like something already recorded:\n${detail}\nShould I keep it as a separate expense?`:state.metadata.editingId?`Change the saved expense to:\n${detail}`:`${detail}\nWho paid?`,duplicate?'duplicate':'draft');state.metadata.activePrompt=prompt.id;render();saveState();
+ }
+ async function setRecurrence(entry,yes){if(!isCurrentUser())return;setBusy(true);try{await rpc('confirm_expense_recurrence',{expense_id:entry.expenseId,frequency:yes?entry.frequency:null});entry.resolved=true;message(yes?`Marked ${entry.frequency}. I’ll show a reminder when it’s due; future expenses still need confirmation.`:'Marked as a one-off.')}catch(e){message(e.message,'error')}finally{setBusy(false)}}
+ function stageMoney(command){
+  for(const entry of state.messages)if(['money_confirm','money_person'].includes(entry.kind))entry.resolved=true;
+  state.metadata.moneyDraft=command;
+  if(!Number(command.amount)){message('What amount should I record?');return}
+  if(command.action!=='record_funds'&&!command.targetUser){message('Which member is this advance for?','money_person',{command});return}
+  const value=money(Math.round(command.amount*100));const text=command.action==='record_funds'?`Record ${value} already added to shared funds?`:command.action==='give_advance'?`Record ${value} moved from shared funds to ${person(command.targetUser)?.display_name}’s advance?`:`Record ${value} returned from ${person(command.targetUser)?.display_name}’s advance to shared funds?`;
+  message(text+' This records the movement; it won’t transfer money between bank accounts.','money_confirm',{command});
+ }
+ function moneyCommand(text){
+  let command=state.metadata.moneyDraft;
+  if(command&&/^₹?\s*\d[\d,]*(?:\.\d{1,2})?$/.test(text)){stageMoney({...command,amount:Number(text.replace(/[₹,\s]/g,''))});return true}
+  const funds=/^(?:i )?(?:add|added|top up|deposit)\s+(?:₹?[\d,.]+\s+)?(?:to (?:the )?)?shared funds?\b/i.test(text)||/^record (?:shared )?funds?(?:\s+\d|$)/i.test(text);
+  const advance=/^(?:i )?(?:give|gave|return|returned|record (?:an? )?advance)\b/i.test(text)&&/\badvance\b/i.test(text);
+  if(!funds&&!advance)return false;
+  if(!admin){message('Only a space admin can record funds or advances.');return true}
+  if(/-\s*\d/.test(text)){message('Please use a positive amount.');return true}
+  const amount=text.match(/(?:₹|rs\.?\s*)?(\d[\d,]*(?:\.\d{1,2})?)/i);
+  const p=people.find(p=>text.toLowerCase().includes(p.display_name.toLowerCase()));
+  stageMoney({action:funds?'record_funds':/return/i.test(text)?'return_advance':'give_advance',targetUser:p?.user_id||null,amount:amount?Number(amount[1].replaceAll(',','')):null,note:text,batchKey:crypto.randomUUID()});return true;
+ }
+ async function recordMoney(entry){if(entry.resolved)return;setBusy(true);lastRetry=()=>recordMoney(entry);try{const c=entry.command;await rpc('record_money_once',{target_entity:space.id,batch_key:c.batchKey,action:c.action,target_user:c.targetUser||null,amount_minor:Math.round(c.amount*100),note:c.note});entry.resolved=true;state.metadata.moneyDraft=null;window.pcRefreshNeeded=true;lastRetry=null;message('Recorded '+money(Math.round(c.amount*100))+'. The fund and advance balances are updated.');if(state.drafts.length)await presentDraft()}catch(e){message(e.message,'error')}finally{setBusy(false)}}
+ function askUndo(){if(!state.metadata.lastSavedIds?.length){message('There isn’t a recent expense to undo.');return}const entry=message('Undo the last saved entry? It will stay in the audit history and be excluded from spending.','undo');state.metadata.activePrompt=entry.id;render();saveState()}
+ async function undo(){setBusy(true);try{await rpc('undo_expense_batch',{expense_ids:state.metadata.lastSavedIds});window.pcRefreshNeeded=true;if(state.metadata.editingId){state.drafts=[];state.metadata.editingId=null;}state.metadata.lastSavedIds=[];state.metadata.activePrompt=null;message('Undone. Your spending and any fund balance have been updated.');}catch(e){message(e.message,'error')}finally{setBusy(false)}}
+ async function correctSaved(){if(!state.drafts[0])return;setBusy(true);lastRetry=correctSaved;try{const d=state.drafts[0];const id=await rpc('correct_expense_payment',{expense_id:state.metadata.editingId,batch_key:state.metadata.batchKey,description:d.merchant,amount_minor:Math.round(Number(d.amount)*100),expense_date:d.date,category:d.category||'Other',payer_user:state.metadata.editingPayment?.userId||user.id,payment_source:state.metadata.editingPayment?.source||'member'});window.pcRefreshNeeded=true;state.metadata.lastSavedIds=[id];state.drafts=[];state.metadata.editingId=null;state.metadata.activePrompt=null;state.metadata.batchKey=crypto.randomUUID();lastRetry=null;message('Corrected. The original remains in history and your totals are updated.','saved',{expenseIds:[id]});}catch(e){message(e.message,'error')}finally{setBusy(false)}}
+ async function saveExpenses(payer){
+  if(!active||!isCurrentUser()||busy)return;setBusy(true);lastRetry=()=>saveExpenses(payer);state.metadata.payer=payer;
+  try{const rows=state.drafts.filter(d=>!d.duplicateOf).map(d=>{if(!Number.isFinite(Number(d.amount))||Number(d.amount)<=0)throw Error('Please enter a positive amount.');return{merchant:d.merchant,amount_minor:Math.round(Number(d.amount)*100),currency:d.currency||'INR',category:d.category||'Other',expense_date:d.date,payer_user_id:payer.userId,payment_source:payer.source}});
+   if(!rows.length){discard('Those expenses were already recorded, so I haven’t added them again.');return}
+   const result=await rpc('submit_with_receipt',{target_entity:space.id,batch_key:state.metadata.batchKey,items:rows,receipt_id:state.metadata.receiptId||null});
+   const suggestions=state.drafts.filter(d=>d.recurrence&&!d.duplicateOf);window.pcRefreshNeeded=true;state.metadata.lastSavedIds=result.map(e=>e.id);state.drafts=[];state.metadata.activePrompt=null;state.metadata.payer=null;state.metadata.batchKey=crypto.randomUUID();delete state.metadata.receiptId;delete state.metadata.receiptName;rawReceipt=null;lastRetry=null;
+   const total=result.reduce((n,e)=>n+Number(e.amount_minor),0),payerName=payer.userId===user.id?'You':person(payer.userId)?.display_name||'Member';
+   message(`Saved ${money(total)}${result.length>1?' across '+result.length+' expenses':''}. ${payer.source==='shared_fund'?'Paid from shared funds.':payer.source==='advance'?payerName+' paid from their advance.':payerName+' paid.'}\n${result.every(e=>e.status==='approved')?'Approved and included in your spending.':'Sent to an admin for approval.'}`,'saved',{expenseIds:result.map(e=>e.id)});
+   for(const d of suggestions){const expense=result.find(e=>e.merchant===d.merchant);if(expense)message(`${d.merchant} may repeat ${d.recurrence}. Save a reminder?`,'recurrence',{expenseId:expense.id,frequency:d.recurrence})}
+   await saveState();
+  }catch(e){const hint=/advance balance/i.test(e.message)?' Say “'+(payer.userId===user.id?'I paid out of pocket':person(payer.userId)?.display_name+' paid out of pocket')+'” to use personal money, or record an advance top-up.':/shared funds/i.test(e.message)?' An admin can add funds here by typing “add 1000 to shared fund”.':'';message(e.message+hint+' Your draft is still here.','error')}finally{setBusy(false)}
+ }
+ function payerFromText(text){const normalized=text.trim().toLowerCase().replace(/[.!]$/,'');if(/^(shared funds?|from (?:the )?shared funds?|paid from (?:the )?shared funds?)$/.test(normalized))return{userId:user.id,source:'shared_fund'};let p;if(/^(me|i paid|i did|my money|paid by me)$/.test(normalized))p=person(user.id);else p=people.find(p=>[p.display_name.toLowerCase(),p.display_name.toLowerCase()+' paid','paid by '+p.display_name.toLowerCase()].includes(normalized));if(!p)return null;return{userId:p.user_id,source:Number(state.metadata.advances?.[p.user_id]||0)>0?'advance':'member'}}
+ async function send(text=input.value){
+  text=String(text||'').trim();if(!active||busy||!isCurrentUser()||(!text&&!state.metadata.receiptId))return;
+  if(!canWrite){message('Your role is view-only. Ask an admin if you need to add expenses.');return}
+  input.value='';input.style.height='';state.metadata.composer='';userMessage(text||'Receipt attached');
+  if(/^cancel$/i.test(text)&&state.metadata.moneyDraft){state.metadata.moneyDraft=null;for(const e of state.messages)if(['money_confirm','money_person'].includes(e.kind))e.resolved=true;message('Cancelled the money record. Your expense draft is unchanged.');if(state.drafts.length)await presentDraft();return}
+  if(/^(cancel|discard|start over)$/i.test(text)){discard();return}
+  if(/^(undo|undo last|undo last expense|undo that)$/i.test(text)){askUndo();return}
+  if(/^(hi|hello|hey|thanks|thank you|okay|ok)[!.]?$/i.test(text)){message(state.drafts.length?'Your draft is still here. Tell me the missing detail, or say “discard”.':'You can add another expense, ask about spending, or attach a receipt.');return}
+  if(moneyCommand(text))return;
+  if(state.drafts.length&&!state.drafts.some(d=>!Number(d.amount))&&!state.metadata.editingId){const payer=payerFromText(text);if(payer){await saveExpenses(payer);return}}
+  setBusy(true);lastRetry=()=>send(text);
+  try{
+   if(!state.drafts.length&&state.metadata.lastSavedIds?.length&&/^(actually|correct|change|update|it was|make (?:it|that))\b/i.test(text)){
+    if(state.metadata.lastSavedIds.length!==1){message('There are several expenses in that entry. Open the one you want to correct from Activity.');return}
+    const id=state.metadata.lastSavedIds[0];const rows=await api('/rest/v1/expenses?id=eq.'+id,null,'GET');const row=rows[0];if(!row)throw Error('That expense is no longer available.');if(!admin&&row.status!=='pending')throw Error('An admin needs to correct an approved expense. You can open it from Activity.');
+    state.metadata.editingId=id;state.metadata.editingPayment={userId:row.payer_user_id,source:row.payment_source};state.metadata.batchKey=crypto.randomUUID();state.drafts=[{merchant:row.merchant,amount:row.amount_minor/100,currency:row.currency,date:row.expense_date,category:row.category}];
+   }
+   let image=rawReceipt;
+   if(state.metadata.receiptId&&!image&&!state.drafts.length){const assets=await api('/rest/v1/receipt_assets?id=eq.'+state.metadata.receiptId,null,'GET');if(assets[0]){const signed=await api('/storage/v1/object/sign/receipts/'+assets[0].storage_path,{expiresIn:60});const r=await fetch(base+'/storage/v1'+(signed.signedURL||signed.signedUrl));const blob=await r.blob();const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(blob)});image={imageBase64:String(data).split(',')[1],mimeType:assets[0].content_type}}}
+   const result=await api('/functions/v1/expense-intake',{entityId:space.id,today:new Date().toLocaleDateString('en-CA'),message:text,drafts:state.drafts,...image});
+   if(!active||!isCurrentUser())return;
+   if(result.reply&&!result.expenses?.length){message(result.reply);lastRetry=null;return}
+   if(!result.expenses?.length){message(result.nextQuestion||'What did you spend on? You can start with “groceries” or attach a receipt.');lastRetry=null;return}
+   state.drafts=result.expenses.map(e=>({merchant:e.merchant||e.category||'Expense',amount:e.amount,currency:e.currency||'INR',date:e.expenseDate||e.date||new Date().toLocaleDateString('en-CA'),category:e.category||'Other',duplicateOf:state.metadata.editingId?null:e.duplicateOf,recurrence:e.recurrence}));
+   if(result.payerUserId){let source=result.paymentSource;if(!source){const entries=await rpc('member_advance_balances',{target_entity:space.id});source=Number(entries.find(e=>e.user_id===result.payerUserId)?.balance_minor||0)>0?'advance':'member'}const payer={userId:result.payerUserId,source};if(state.metadata.editingId)state.metadata.editingPayment=payer;else state.metadata.payer=payer}
+   rawReceipt=null;lastRetry=null;await saveState();
+   const complete=state.drafts.every(d=>Number(d.amount)>0&&!d.duplicateOf&&d.currency==='INR');
+   if(complete&&state.metadata.payer&&!state.metadata.editingId){const payer=state.metadata.payer;setBusy(false);await saveExpenses(payer)}else await presentDraft();
+  }catch(e){message(e.message,'error')}finally{setBusy(false)}
+ }
+ form.onsubmit=e=>{e.preventDefault();send()};
+ attach.onclick=()=>document.querySelector('#receipt-input').click();
+ document.querySelector('#receipt-input').onchange=async e=>{const file=e.target.files[0];if(!file)return;if(file.size>5*1024*1024||!['image/png','image/jpeg','image/webp'].includes(file.type)){message('Choose a JPG, PNG or WebP receipt smaller than 5 MB.','error');return}setBusy(true);try{const path=space.id+'/'+user.id+'/'+crypto.randomUUID();const r=await fetch(base+'/storage/v1/object/receipts/'+path,{method:'POST',headers:{apikey:key,Authorization:'Bearer '+getAccessToken(),'content-type':file.type},body:file,signal:AbortSignal.timeout(20000)});if(!r.ok)throw Error('Receipt upload failed. Please try again.');const assets=await api('/rest/v1/receipt_assets',{entity_id:space.id,storage_path:path,content_type:file.type,byte_size:file.size,created_by:user.id});state.metadata.receiptId=assets[0].id;state.metadata.receiptName=file.name;rawReceipt=await new Promise(resolve=>{const reader=new FileReader();reader.onload=()=>resolve({imageBase64:String(reader.result).split(',')[1],mimeType:file.type});reader.readAsDataURL(file)});await saveState()}catch(error){message(error.message,'error')}finally{setBusy(false)}};
+ const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(Speech){const mic=document.createElement('button');mic.type='button';mic.className='composer-tool';mic.setAttribute('aria-label','Dictate a message');mic.innerHTML=icon('M12 2a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3m-7 9v1a7 7 0 0 0 14 0v-1m-7 8v3m-4 0h8');mic.onclick=()=>{recognition=new Speech();recognition.lang='en-IN';recognition.onresult=e=>{input.value=e.results[0][0].transcript;input.dispatchEvent(new Event('input'));input.focus()};recognition.onerror=()=>{message('Dictation isn’t available here. You can type your message instead.','error')};recognition.onend=()=>mic.classList.remove('listening');mic.classList.add('listening');recognition.start()};tools.append(mic)}
+ if(state.drafts.length){const entry={id:crypto.randomUUID(),kind:'resume',role:'assistant',text:'Your unfinished expense is saved. Pick up where you left off.'};state.messages.push(entry);state.metadata.activePrompt=entry.id}
+ else if(state.messages.at(-1)?.role==='user'){const previous=state.messages.at(-1).text;lastRetry=()=>send(previous);state.messages.push({id:crypto.randomUUID(),kind:'error',role:'assistant',text:'Your last message wasn’t finished. You can retry it without starting over.'})}
+ else if(state.messages.at(-1)?.kind==='error'){const previous=[...state.messages].reverse().find(m=>m.role==='user');if(previous)lastRetry=()=>send(previous.text)}
+ render();
+ return{submit:()=>send(),flush:saveState,reveal:()=>{followLatest=true;render()},destroy:()=>{active=false;clearTimeout(timer);cancelAnimationFrame(scrollFrame);recognition?.stop()}};
+}};
+})();

@@ -1,0 +1,14 @@
+{
+  "appId": "com.sumeetgadodia.paisacircle",
+  "appName": "PaisaCircle",
+  "webDir": "dist",
+  "server": {
+    "url": "https://paisa-circle-ten.vercel.app",
+    "allowNavigation": [
+      "paisa-circle-ten.vercel.app"
+    ]
+  },
+  "android": {
+    "allowMixedContent": false
+  }
+}
