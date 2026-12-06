@@ -1,0 +1,8 @@
+.git
+.env*
+backups
+.local-test-accounts.json
+supabase/.temp
+node_modules
+android
+scripts/fixtures
