@@ -1,4 +1,5 @@
-import { writeFile } from 'node:fs/promises';
+import { readFile,writeFile } from 'node:fs/promises';
+import {receiptParts} from '../supabase/functions/_shared/receipt-parts.mjs';
 
 // Vercel exposes these at build time. The fallback keeps local Supabase usable
 // without putting a production key in the repository.
@@ -10,5 +11,7 @@ if ((process.env.PAISA_SUPABASE_URL && !process.env.PAISA_SUPABASE_PUBLISHABLE_K
   throw new Error('Set both PAISA_SUPABASE_URL and PAISA_SUPABASE_PUBLISHABLE_KEY, or neither.');
 }
 
-const config = `// Generated at build time. Supabase publishable keys are safe for browser use; never add service-role or Gemini keys here.\nwindow.PAISA_CONFIG=${JSON.stringify({ supabaseUrl, publishableKey })};\n`;
+const categories=Object.keys(JSON.parse(await readFile(new URL('../supabase/functions/_shared/expense-categories.json',import.meta.url),'utf8')));
+const config = `// Generated at build time. Supabase publishable keys are safe for browser use; never add service-role or Gemini keys here.\nwindow.PAISA_CONFIG=${JSON.stringify({ supabaseUrl, publishableKey })};\nwindow.PAISA_CATEGORIES=${JSON.stringify(categories)};\n`;
 await writeFile(new URL('../dist/config.js', import.meta.url), config, 'utf8');
+await writeFile(new URL('../dist/receipt-parts.js',import.meta.url),'// Generated from the shared receipt allocation function.\nwindow.PaisaReceiptParts='+receiptParts.toString()+';\n','utf8');

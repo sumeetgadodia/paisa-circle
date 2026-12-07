@@ -1,0 +1,16 @@
+{
+  "Groceries": "Food and drinks bought for home, including milk, produce and staples",
+  "Dining": "Restaurants, takeaway, coffee and meals",
+  "Travel": "Transport, fuel, parking, flights and accommodation",
+  "Bills": "Utilities, internet, phone and subscriptions",
+  "Home": "Rent, repairs, furniture, cleaning supplies and household fittings/services",
+  "Shopping": "Purchases of goods such as clothing, electronics and jewellery",
+  "Gifts": "Giving presents to others, return gifts and charitable donations",
+  "Events": "Event venues, catering, decorations and celebrations",
+  "Health": "Doctors, medicines, insurance and medical care",
+  "Education": "Fees, tuition, books and school supplies",
+  "Entertainment": "Movies, games, outings and leisure",
+  "Personal care": "Toiletries, salon, grooming and beauty",
+  "Business": "Office supplies, professional services and company operations",
+  "Other": "Only when no category fits"
+}

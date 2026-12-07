@@ -180,7 +180,7 @@ before release. Local checks: `node scripts/test-phone.mjs` and
 `node scripts/test-phone-access.mjs`.
 
 1. A family member writes a message or attaches a receipt.
-2. Gemini extracts merchant, amount, date and category.
+2. Gemini extracts a meaningful expense title, seller, purpose, amount, date and category.
 3. The app asks who paid: a member, an advance balance, or shared funds.
 4. Owners/admins auto-approve their submissions; members wait for admin review.
 5. Approved entries affect reports and the relevant money ledger. An expense
@@ -188,6 +188,61 @@ before release. Local checks: `node scripts/test-phone.mjs` and
    the original and retain its audit trail; retries use an idempotency key.
 6. A confirmed weekly/monthly recurrence creates a reminder. Each due expense
    still requires an explicit action; no money is charged automatically.
+
+## Expense meaning and reports
+
+The display title retains the purchase and its purpose (for example, **Return
+gifts from Meesho**). The broad category is **Gifts**, the specific purpose is
+**Return gifts**, and the seller is **Meesho**. Seller, purpose, notes and receipt
+items are saved in `expenses.intake_suggestions`; the existing `merchant`
+column continues to hold the display title for compatibility. These details
+are visible in the expense view. Activity supports grouping by category,
+purpose or seller, and searching across those fields.
+
+The category catalog is shared between intake and the correction UI at
+`supabase/functions/_shared/expense-categories.json`. The short intake
+instruction lives in `supabase/functions/expense-intake/prompt.ts`; changing
+space details, drafts, recent history and the current user's private conversation
+are supplied as data. Receipt item lists are omitted from historical context to
+keep requests compact.
+
+Gemini defaults to `gemini-3.1-flash-lite`. Temporary availability failures use
+`GEMINI_FALLBACK_MODEL` (default `gemini-3.5-flash-lite`) with a bounded retry;
+set it to `none` to disable fallback. Secrets remain server-side. Migration
+025 adds tenant-scoped purpose/seller totals; 026 makes purpose/seller corrections
+audited and idempotent; 027 adds item-level category reporting for mixed receipts.
+The original receipt stays one expense. Category shares include proportional
+bill-wide adjustments and reconcile exactly to the paid amount in minor units.
+HSN, quantity, rate, extended item total, receipt number and payment method are
+retained when readable. The original upload remains private and unchanged;
+larger images use a smaller OCR copy. Release the intake function, migrations and frontend
+together after approval.
+
+`npm run test:inputs` generates synthetic receipt fixtures and exercises real
+Gemini extraction plus local database persistence. It is restricted to the
+local API and paces requests to reduce provider rate limits. Detailed synthetic
+results are written to ignored `backups/input-matrix-review.json`. The existing
+`npm test` checks approvals, money ledgers, corrections, receipts and isolation.
+
+The December 7 local review passed 59 representative input checks across
+iterations, six image/audio format checks, 51 finance/isolation checks and seven
+context-correction checks. Inputs include purpose/seller preservation, UPI notes,
+budget/advance follow-ups, missing amounts, corrections, mixed Hindi/English,
+multiple purchases, dates, foreign currency handling, itemised supermarket bills
+and invalid requests. Gemini service errors required retries in some cases.
+Receipt/media fixtures are synthetic; physical microphone and camera capture
+remain device checks. Additional commands: `node scripts/test-expense-context.mjs`
+and `node scripts/test-intake-media.mjs` (media fixtures require Pillow, ffmpeg
+and macOS `say` when no WAV fixture already exists).
+`node scripts/test-receipt-parts.mjs` checks JS/SQL rounding parity, mixed-basket
+totals, incomplete item amounts and corrections. Supplied real receipt data and
+its review scripts stay in ignored `backups/`, outside Git and deployment uploads.
+
+The distinction between broad categories and contextual purposes follows the
+patterns documented by [Monarch](https://help.monarch.com/hc/en-us/articles/4409690120596-Organizing-Transactions-with-Tags)
+and [Copilot](https://help.copilot.money/en/articles/9554367-tags-vs-categories).
+In PaisaCircle, this lets a user see all Gifts spending or just Return gifts
+across multiple sellers, without losing the original purchase meaning.
 
 ## SaaS hardening for the next iteration
 
