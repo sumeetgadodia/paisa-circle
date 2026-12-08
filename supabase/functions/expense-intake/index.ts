@@ -2,18 +2,9 @@
 // Set GEMINI_API_KEY with `supabase secrets set`; it never reaches the browser.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { generateContent } from './gemini.ts'
-import { categories,intakeInstruction } from './prompt.ts'
-import { receiptParts } from '../_shared/receipt-parts.mjs'
+import { categories,selectIntakePrompt } from './prompt.ts'
+import { withBreakdown,intakeParts,normalizeIntake,intakeModelRequest } from './core.ts'
 
-const withBreakdown=(e:any)=>{
- const parts=receiptParts(Math.round(e.amount*100),e.category,{line_items:e.lineItems});
- const receipt=e.receipt?{...e.receipt}:null;
- if(receipt&&typeof receipt.roundOff==='number'&&typeof receipt.subtotal==='number'&&typeof e.amount==='number'){
-  const difference=Math.round((e.amount-receipt.subtotal)*100)/100;
-  if(Math.abs(difference)<=1&&Math.abs(Math.abs(difference)-Math.abs(receipt.roundOff))<0.005)receipt.roundOff=difference;
- }
- return {...e,receipt,category:parts.length?parts.reduce((a,b)=>a.amount_minor>=b.amount_minor?a:b).category:e.category,categoryBreakdown:parts};
-};
 
 Deno.serve(async (request) => {
   const origin=request.headers.get('origin')||'http://localhost:3002';
@@ -89,31 +80,14 @@ Deno.serve(async (request) => {
   if(entityResult.error||chatResult.error)return reply({error:'Could not load conversation context. Please retry.'},500);
   const conversation=(Array.isArray(chatResult.data?.messages)?chatResult.data.messages:[]).slice(-8).map((m:any)=>({role:m.role==='user'?'user':'assistant',text:String(m.text||'').slice(0,800)}));
   const recent=(history||[]).map(({intake_suggestions,...expense}:any)=>({...expense,subcategory:intake_suggestions?.subcategory,merchantName:intake_suggestions?.merchant_name}));
-  const parts: unknown[] = [{ text: JSON.stringify({today:body.today,space:entityResult.data,conversation,history:recent,drafts:pending,message:body.message||''}) }]
-  if (body.imageBase64) parts.push({ inline_data: { mime_type: body.mimeType || 'image/jpeg', data: body.imageBase64 } })
+  const parts = intakeParts({today:body.today,space:entityResult.data,conversation,history:recent,drafts:pending,message:body.message||''},body)
   if(!Deno.env.get('GEMINI_API_KEY'))return reply({error:'Expense assistant is not configured.'},503);
+  const prompt=selectIntakePrompt(Deno.env.get('PAISA_INTAKE_PROMPT')||'v1');console.info('Intake prompt version',prompt.version);
   let gemini:Response;
-  try{gemini=await generateContent({ systemInstruction:{parts:[{text:intakeInstruction}]},contents: [{ parts }], generationConfig: { responseMimeType: 'application/json', temperature: 0.1,maxOutputTokens:4096 } },body.imageBase64?25000:18000)}catch{return reply({error:'The assistant took too long. Your message is safe — please retry.'},504)}
+  try{gemini=await generateContent(intakeModelRequest(prompt.instruction,parts),body.imageBase64?25000:18000)}catch{return reply({error:'The assistant took too long. Your message is safe — please retry.'},504)}
   if (!gemini.ok) {console.error('Gemini intake HTTP status',gemini.status);return reply({ error: [429,503].includes(gemini.status)?'The assistant is busy. Please retry shortly.':'Gemini intake failed.' },gemini.status===429?429:502)}
   try{
    const result=await gemini.json();const parsed=JSON.parse(result.candidates?.[0]?.content?.parts?.[0]?.text||'{}');
-   if(!Array.isArray(parsed.expenses)||parsed.expenses.length>30)throw Error('Invalid intake');
-   if(parsed.draftAction==='append'){
-    const same=(a:any,b:any)=>String(a.merchant).toLowerCase()===String(b.merchant).toLowerCase()&&a.amount===b.amount&&(a.expenseDate||a.date||body.today)===(b.expenseDate||b.date||body.today);
-    parsed.expenses=[...pending.filter((p:any)=>!parsed.expenses.some((e:any)=>same(p,e))),...parsed.expenses];
-    if(parsed.expenses.length>30)throw Error('Too many draft expenses');
-   }
-   const text=(value:unknown,max=160)=>typeof value==='string'?value.trim().slice(0,max):null;
-   const number=(value:unknown)=>typeof value==='number'&&Number.isFinite(value)?value:null;
-   parsed.expenses=parsed.expenses.map((e:any)=>({
-    merchant:text(e.merchant)||text(e.category)||'Expense',merchantName:text(e.merchantName),subcategory:text(e.subcategory,80),note:text(e.note,600),
-    receipt:e.receipt&&typeof e.receipt==='object'?{number:text(e.receipt.number,80),subtotal:number(e.receipt.subtotal),discount:number(e.receipt.discount),savings:number(e.receipt.savings),tax:number(e.receipt.tax),roundOff:number(e.receipt.roundOff),paymentMethod:text(e.receipt.paymentMethod,80)}:null,
-    lineItems:Array.isArray(e.lineItems)?e.lineItems.slice(0,100).map((item:any)=>({name:text(item.name)||'Item',hsn:text(item.hsn,8),quantity:typeof item.quantity==='number'&&item.quantity>0?item.quantity:null,unitPrice:number(item.unitPrice),amount:number(item.amount),category:categories.includes(item.category)?item.category:categories.includes(e.category)?e.category:'Other'})):[],
-    amount:typeof e.amount==='number'&&Number.isFinite(e.amount)&&e.amount>0?e.amount:null,currency:String(e.currency||'INR').toUpperCase(),category:categories.includes(e.category)?e.category:'Other',
-    expenseDate:/^\d{4}-\d{2}-\d{2}$/.test(e.expenseDate||e.date)?e.expenseDate||e.date:body.today,
-    duplicateOf:(history||[]).some(h=>h.id===e.duplicateOf&&h.amount_minor===Math.round(e.amount*100)&&h.currency===(e.currency||'INR')&&!['declined','voided'].includes(h.status))?e.duplicateOf:null,
-    recurrence:['weekly','monthly'].includes(e.recurrence)?e.recurrence:null
-   }));
-   return reply({expenses:parsed.expenses.map(withBreakdown),draftAction:['replace','update','append'].includes(parsed.draftAction)?parsed.draftAction:'update',nextQuestion:text(parsed.nextQuestion,600),reply:text(parsed.reply,600),payerUserId,paymentSource});
+   return reply({...normalizeIntake(parsed,{today:body.today,pending,history,version:prompt.version}),payerUserId,paymentSource});
   }catch{return reply({error:'The assistant returned incomplete details. Please retry or add one expense at a time.'},502)}
 })
