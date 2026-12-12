@@ -1,4 +1,4 @@
-/* Restore the original PaisaCircle dashboard language over the connected flow. */
+/* Restore the original PaisaPulse dashboard language over the connected flow. */
 body:has(.dashboard-view){background:#eeece8}
 .dashboard-view .restored-actions{display:grid;margin:20px 0 26px}.chat-active .restored-actions{display:none}
 .dashboard-view .auth-card{margin-top:20px!important}.dashboard-view h1{font:700 31px/1.1 Fraunces,serif!important;letter-spacing:-1px!important}

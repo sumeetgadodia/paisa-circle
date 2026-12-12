@@ -22,7 +22,7 @@ window.PaisaChat={async mount({api,base,key,space,people,user,form,composer,mone
  const surface=document.querySelector('.auth');
  surface.querySelector('.restored-chat-head')?.remove();
  const header=document.createElement('header');header.className='restored-chat-head modern-chat-head';
- header.innerHTML='<button type="button" class="chat-back" aria-label="Back to home">'+icon('m15 18-6-6 6-6')+'</button><span class="tara-avatar"><img src="assets/tara-avatar.jpg" width="32" height="32" alt="Tara, your AI assistant"></span><div><h2>Tara <span class="assistant-label">PaisaCircle AI</span></h2><small></small></div><span class="chat-save-state" role="status"></span>';
+ header.innerHTML='<button type="button" class="chat-back" aria-label="Back to home">'+icon('m15 18-6-6 6-6')+'</button><span class="tara-avatar"><img src="assets/tara-avatar.jpg" width="32" height="32" alt="Tara, your AI assistant"></span><div><h2>Tara <span class="assistant-label">PaisaPulse AI</span></h2><small></small></div><span class="chat-save-state" role="status"></span>';
  header.querySelector('button').onclick=()=>{input.blur();home()};header.querySelector('small').textContent='Private chat · '+space.name;surface.prepend(header);
  const sync=header.querySelector('.chat-save-state');
  const thread=document.createElement('div');thread.className='conversation modern-conversation';thread.setAttribute('role','log');thread.setAttribute('aria-label','Expense conversation');thread.setAttribute('aria-live','polite');

@@ -1,9 +1,9 @@
 {
   "appId": "com.sumeetgadodia.paisacircle",
-  "appName": "PaisaCircle",
+  "appName": "PaisaPulse",
   "webDir": "dist",
   "server": {
-    "url": "https://paisa-circle-ten.vercel.app",
+    "url": "https://paisa-circle-ten.vercel.app/app.html",
     "allowNavigation": [
       "paisa-circle-ten.vercel.app"
     ]

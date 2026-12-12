@@ -1,31 +1,209 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
-  <meta name="theme-color" content="#373568" />
-  <title>PaisaCircle — your AI expense manager</title>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#373568">
+  <meta name="description" content="Message Tara or share a receipt photo in PaisaPulse. Track personal and shared spending with your AI expense assistant, free to sign up and use.">
+  <title>PaisaPulse — Track expenses with Tara</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Fraunces:opsz,wght@9..144,600;9..144,700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="ui.css?v=20" />
+  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&family=DM+Sans:wght@400;500;600;700&family=Fraunces:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="landing-tour.css?v=2">
 </head>
-<body>
-  <main id="app" class="app-shell">
-    <section class="startup-screen" role="status" aria-label="Loading PaisaCircle">
-      <div class="brand">PaisaCircle</div>
-      <span class="startup-spinner" aria-hidden="true"></span>
-      <p>Getting your space ready…</p>
-      <noscript>Enable JavaScript to use PaisaCircle.</noscript>
+<body id="top">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="site-header wrap">
+    <a class="brand" href="#top">Paisa<span>Pulse</span></a>
+    <nav class="page-links" aria-label="Product tour">
+      <a href="#home">Home view</a><a href="#spaces">Spaces</a><a href="#receipts">Receipts</a>
+    </nav>
+    <div class="actions"><a class="sign-in" href="app.html">Sign in</a><a class="button" href="app.html">Get started</a></div>
+  </header>
+
+  <main id="main">
+    <section class="hero wrap" aria-labelledby="hero-title">
+      <div class="hero-copy">
+        <p class="eyebrow"><span aria-hidden="true">✦</span> Meet Tara, your AI expense assistant</p>
+        <h1 id="hero-title">Track spending with <span class="ink-underline">a chat.</span></h1>
+        <p class="lede"><strong>As easy as sending a WhatsApp message.</strong> In PaisaPulse, tell Tara what you spent or share a photo of the receipt. She picks out the details and asks when something is missing.</p>
+        <div class="actions hero-actions">
+          <a class="button" href="app.html">Talk to Tara for free <span aria-hidden="true">↗</span></a>
+          <a class="text-link" href="#product-tour">Explore the app <span aria-hidden="true">↓</span></a>
+        </div>
+        <p class="fine-print">Free to sign up and use for now. No card required.</p>
+      </div>
+      <div class="chat-stage">
+      <figure class="screen chat-screen" aria-label="Example conversation with Tara">
+        <div class="screen-bar">
+          <img class="tara-avatar" src="assets/tara-avatar.jpg" alt="" width="40" height="40">
+          <div><strong>Tara</strong><small>PaisaPulse AI · Home expenses</small></div>
+          <span class="screen-tag">Example chat</span>
+        </div>
+        <div class="chat-body">
+          <p class="from-you"><small>You</small>Dinner with everyone was ₹1,850.</p>
+          <p><small>Tara</small>Who paid for dinner?</p>
+          <p class="from-you"><small>You</small>I paid. Add it to our home budget.</p>
+          <div class="chat-result">
+            <small>Tara</small>
+            <p>Added to Home expenses.</p>
+            <div><span>Dinner <small>Dining · You paid</small></span><strong>₹1,850</strong></div>
+          </div>
+        </div>
+      </figure>
+      <p class="hand-note chat-note">Send a message or a receipt photo.<span aria-hidden="true">↖</span></p>
+      </div>
+    </section>
+
+    <section class="audience" aria-labelledby="audience-title">
+      <div class="wrap">
+        <h2 class="eyebrow" id="audience-title">Built for everyday money moments</h2>
+        <ul>
+          <li>Personal spending</li>
+          <li>Couples &amp; families</li>
+          <li>Flatmates</li>
+          <li>Small teams</li>
+        </ul>
+      </div>
+    </section>
+
+    <div class="tour" id="product-tour">
+      <header class="tour-intro wrap">
+        <p class="eyebrow">Inside PaisaPulse</p>
+        <h2>See where the expense goes.</h2>
+        <p>Follow the dinner from Tara’s chat to your Home view, then see how Spaces keep different budgets and expenses organized.</p>
+      </header>
+
+      <section class="feature wrap" id="home" aria-labelledby="home-title">
+        <div class="feature-copy">
+          <p class="eyebrow">Home view</p>
+          <h2 id="home-title">Know what’s left this month.</h2>
+          <p>Open Home to see what the active space has spent, how much is left in its budget, and which expenses were added recently.</p>
+        </div>
+        <figure class="screen home-screen" aria-label="Example Home view for household spending">
+          <div class="screen-bar">
+            <span class="tile" aria-hidden="true">⌂</span>
+            <div><strong>Home expenses</strong><small>Home overview</small></div>
+            <span class="screen-tag">Example</span>
+          </div>
+          <div class="screen-body">
+            <div class="budget">
+              <span>This month’s spending</span>
+              <strong>₹31,530</strong>
+              <div class="budget-meter" role="meter" aria-label="Percentage of monthly budget spent" aria-valuemin="0" aria-valuemax="100" aria-valuenow="70"><span></span></div>
+              <div class="budget-totals"><span>Budget ₹45,000</span><span>₹13,470 left</span></div>
+            </div>
+            <h3>Recent expenses</h3>
+            <ul class="screen-list">
+              <li><span class="tile" aria-hidden="true">₹</span><div><strong>Dinner</strong><small>Dining · You paid</small></div><b>₹1,850</b></li>
+              <li><span class="tile" aria-hidden="true">₹</span><div><strong>BigBasket</strong><small>Groceries · Riya paid</small></div><b>₹2,140</b></li>
+            </ul>
+          </div>
+        </figure>
+      </section>
+
+      <section class="feature feature-reverse wrap" id="spaces" aria-labelledby="spaces-title">
+        <div class="feature-copy">
+          <p class="eyebrow">Spaces</p>
+          <h2 id="spaces-title">Give each budget its own space.</h2>
+          <p>Keep everyday spending, a household budget, and a group trip in separate spaces. Invite people to the spaces you share and switch between them as needed.</p>
+          <figure class="snapshot">
+            <img src="assets/landing-together.png" alt="Two people going through a receipt together at their kitchen table" loading="lazy" decoding="async" width="1448" height="1086">
+            <figcaption class="hand-note">At the kitchen table</figcaption>
+          </figure>
+        </div>
+        <figure class="screen spaces-screen" aria-label="Example space switcher">
+          <div class="screen-bar">
+            <span class="tile" aria-hidden="true">▦</span>
+            <div><strong>Your spaces</strong><small>Choose where you’re tracking expenses</small></div>
+            <span class="screen-tag">Example</span>
+          </div>
+          <div class="screen-body">
+            <ul class="screen-list">
+              <li class="current"><span class="tile" aria-hidden="true">⌂</span><div><strong>Home expenses</strong><small>Family · Current space</small></div><b aria-hidden="true">✓</b></li>
+              <li><span class="tile" aria-hidden="true">◉</span><div><strong>My spending</strong><small>Personal</small></div></li>
+              <li><span class="tile" aria-hidden="true">↗</span><div><strong>Goa trip</strong><small>Group trip</small></div></li>
+            </ul>
+          </div>
+        </figure>
+      </section>
+
+      <section class="feature wrap" id="receipts" aria-labelledby="receipts-title">
+        <div class="feature-copy">
+          <p class="eyebrow">Receipt capture</p>
+          <h2 id="receipts-title">Use the receipt you already have.</h2>
+          <p>Share a receipt photo with Tara just like you’d share a photo in a chat. She pulls out the merchant, amount, and date for you to review before saving.</p>
+        </div>
+        <figure class="screen receipt-screen" aria-label="Example review of details extracted from a receipt">
+          <div class="screen-bar">
+            <span class="tile" aria-hidden="true">▤</span>
+            <div><strong>Review expense</strong><small>From a receipt · Home expenses</small></div>
+            <span class="screen-tag">Example</span>
+          </div>
+          <div class="screen-body">
+            <div class="receipt-note"><span aria-hidden="true">✦</span> Tara found these details</div>
+            <dl class="receipt-fields">
+              <div><dt>Merchant</dt><dd>BigBasket</dd></div>
+              <div><dt>Total</dt><dd>₹2,140</dd></div>
+              <div><dt>Date</dt><dd>10 December</dd></div>
+              <div><dt>Suggested category</dt><dd>Groceries</dd></div>
+            </dl>
+            <p class="receipt-status">Ready for your review</p>
+          </div>
+        </figure>
+      </section>
+    </div>
+
+    <section class="how-section wrap" id="how-it-works" aria-labelledby="how-title">
+      <p class="eyebrow">How it works</p>
+      <h2 id="how-title">How to track expenses with Tara</h2>
+      <div class="feature-cards">
+        <article>
+          <span class="tile" aria-hidden="true">✦</span>
+          <h3>Send a message or a receipt photo</h3>
+          <p>Type “I paid ₹450 for dinner” or share a receipt photo. Tara picks out the details and asks if anything is missing.</p>
+        </article>
+        <article>
+          <span class="tile" aria-hidden="true">₹</span>
+          <h3>Check your budget in Home</h3>
+          <p>See how much you’ve spent, what’s left in your budget, and which expenses were added recently.</p>
+        </article>
+        <article>
+          <span class="tile" aria-hidden="true">↗</span>
+          <h3>Keep shared expenses in a Space</h3>
+          <p>Set up a Space for your household or a trip. Invite others so everyone can see what was spent and who paid.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="meet-tara" aria-labelledby="tara-title">
+      <div class="wrap feature">
+        <div class="feature-copy">
+          <p class="eyebrow">Meet Tara</p>
+          <h2 id="tara-title">Give Tara the details you have.</h2>
+          <p>Tara’s AI turns a message into expense details like the amount, category, and who paid. If a detail is missing, she asks in the context of the space you’re using. That makes it easier to log an expense while you still remember it.</p>
+        </div>
+        <figure class="screen chat-screen" aria-label="Example of Tara asking a follow-up question">
+          <div class="screen-bar">
+            <img class="tara-avatar" src="assets/tara-avatar.jpg" alt="" width="40" height="40">
+            <div><strong>Tara</strong><small>PaisaPulse AI · Goa trip</small></div>
+            <span class="screen-tag">Example chat</span>
+          </div>
+          <div class="chat-body">
+            <p class="from-you"><small>You</small>Uber to the airport was ₹684.</p>
+            <p><small>Tara</small>Who paid for the ride?</p>
+            <p class="from-you"><small>You</small>Riya paid.</p>
+          </div>
+        </figure>
+      </div>
+    </section>
+
+    <section class="signup wrap" aria-labelledby="signup-title">
+      <div><h2 id="signup-title">Start with your next expense.</h2><p>Create a space and tell Tara what you spent. PaisaPulse is free to sign up and use for now.</p></div>
+      <a class="button" href="app.html">Get started for free <span aria-hidden="true">↗</span></a>
     </section>
   </main>
-  <input id="receipt-input" type="file" accept="image/*" hidden />
-  <script src="config.js?v=3"></script>
-  <script src="receipt-parts.js?v=1"></script>
-  <script src="phone-input.js?v=2"></script>
-  <script src="voice-input.js?v=2"></script>
-  <script src="workflows.js?v=8"></script>
-  <script src="chat-client.js?v=17"></script>
-  <script src="account.js?v=47"></script>
+
+  <footer class="site-footer wrap"><a class="brand" href="#top">Paisa<span>Pulse</span></a><small>© 2026 PaisaPulse</small></footer>
 </body>
 </html>
