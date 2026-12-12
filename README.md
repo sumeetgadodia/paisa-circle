@@ -1,4 +1,4 @@
-# PaisaCircle
+# PaisaPulse
 
 Mobile-first, chat-led expense tracking for a person, household, company, or
 team. A user can create multiple entities and can also join entities through
@@ -36,6 +36,8 @@ to production.
 ## Local development and verification
 
 The web app runs locally and on Vercel at https://paisa-circle-ten.vercel.app.
+The public homepage (`/`) serves `dist/index.html`. Its sign-in and signup
+links open the account flow at `/app.html`.
 Phone/password access currently skips phone verification; OTP is a later phase.
 The SMS placeholders in the local Supabase configuration must not be pushed to
 production. Verified phone ownership, recovery, monitoring and a managed backup
@@ -98,12 +100,12 @@ reports. The Postgres views `entity_expense_daily`,
 
 ## Backend and database
 
-PaisaCircle uses **Supabase** (Postgres, Auth, Storage, and Edge Functions)
+PaisaPulse uses **Supabase** (Postgres, Auth, Storage, and Edge Functions)
 as its backend. Use the Supabase migration and Edge Function for this app.
 Run the local project with `supabase start`, then apply
 `supabase migration up --local`. `supabase db reset --local` is only for an
 intentional clean test: it deletes local users and records. Migrations live in
-`supabase/migrations/`. PaisaCircle uses ports 55321
+`supabase/migrations/`. PaisaPulse uses ports 55321
 (API), 55322 (Postgres), and 55323 (Studio), avoiding the default ports used
 by another local Supabase project.
 
@@ -241,7 +243,7 @@ its review scripts stay in ignored `backups/`, outside Git and deployment upload
 The distinction between broad categories and contextual purposes follows the
 patterns documented by [Monarch](https://help.monarch.com/hc/en-us/articles/4409690120596-Organizing-Transactions-with-Tags)
 and [Copilot](https://help.copilot.money/en/articles/9554367-tags-vs-categories).
-In PaisaCircle, this lets a user see all Gifts spending or just Return gifts
+In PaisaPulse, this lets a user see all Gifts spending or just Return gifts
 across multiple sellers, without losing the original purchase meaning.
 
 ## SaaS hardening for the next iteration
