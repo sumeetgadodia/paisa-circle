@@ -72,10 +72,21 @@ onboarding=function(step=1){
  if(step===6)fields=window.PaisaPhone.markup({id:'setup-invite',value:d.inviteEntry||'',required:false,label:'Mobile number',autocomplete:'off'})+'<button type="button" class="add-invite" id="add-setup-invite">+ Add person</button><div class="invite-chips" aria-live="polite"></div><p class="field-hint">Invitations appear when they sign in. You can add more people later.</p>';
  page(titles[step-1],`<div class="flow-fields">${fields}</div><div class="flow-actions"><button class="button" type="submit">${step===6?'Create space':'Continue'}</button>${step>=5?'<button type="button" class="flow-skip" id="setup-skip">Skip for now</button>':''}</div>`);
  document.querySelector('.auth>p').textContent=subtitles[step-1];
+ const creatingFirstStep=spaceCreationOnly&&step===2;
+ if(spaceCreationOnly)document.querySelector('#account-signout')?.remove();
  let inviteInput;
  const capture=()=>{const form=document.querySelector('#account-form');if(step===1)d.name=form.elements.name.value.trim();if(step===3)d.space=form.elements.space.value.trim();if(step===5)budgetDraft.amount=form.elements.budget.value.trim();if(step===6&&inviteInput)d.inviteEntry=inviteInput.input.value.trim()?inviteInput.draft():''};
  const focus={1:'#setup-name',3:'#setup-space',5:'#setup-budget'}[step];
- window.PaisaFlow.mount({back:step>(spaceCreationOnly?2:1)?()=>{capture();onboarding(step-1)}:undefined,focus,step:spaceCreationOnly?step-1:step,total:spaceCreationOnly?5:6});
+ const back=step>(spaceCreationOnly?2:1)?()=>{capture();onboarding(step-1)}:creatingFirstStep?async()=>{
+  try{await landing('home');spaceCreationOnly=false}
+  catch(error){const alert=document.querySelector('#account-error');if(alert)alert.textContent=error.message}
+ }:undefined;
+ window.PaisaFlow.mount({back,focus,step:spaceCreationOnly?step-1:step,total:spaceCreationOnly?5:6});
+ if(creatingFirstStep){
+  const cancel=document.createElement('button');
+  cancel.type='button';cancel.className='flow-skip';cancel.textContent='Back to current space';
+  cancel.onclick=back;document.querySelector('.flow-actions').append(cancel);
+ }
  for(const button of document.querySelectorAll('[data-choice]'))button.onclick=()=>{const key=button.dataset.choice;d[key]=button.dataset.value;if(key==='kind'&&['My expenses','Home expenses','Company expenses','Team expenses'].includes(d.space))d.space={personal:'My expenses',household:'Home expenses',company:'Company expenses',team:'Team expenses'}[d.kind];document.querySelectorAll(`[data-choice=${key}]`).forEach(b=>b.setAttribute('aria-pressed',String(b===button)))};
  for(const button of document.querySelectorAll('[data-frequency]'))button.onclick=()=>{budgetDraft.frequency=button.dataset.frequency;document.querySelectorAll('[data-frequency]').forEach(b=>b.setAttribute('aria-pressed',String(b===button)))};
  const addInvite=()=>{if(!inviteInput.input.value.trim())return;const value=inviteInput.get();if(value===session.user.phone||value.replace('+','')===session.user.phone){const error=document.querySelector('.phone-error');error.textContent='You’re already included in this space.';const e=Error(error.textContent);e.fieldHandled=true;throw e}if(!d.invites.includes(value))d.invites.push(value);d.inviteEntry='';inviteInput.clear();renderInvites()};
