@@ -18,5 +18,6 @@ export function selectIntakePrompt(version='v1'){
  }
  if(version==='v3-description')return {version,instruction:intakeInstruction.replace('merchant:string,','description:string,').replace('merchant is the expense display title','description is the expense display title')};
  if(version==='v4-independent-purchases')return {version,instruction:selectIntakePrompt('v2-items-first').instruction.replace('Categorize by the stated purpose','Each purchase has its own purpose; do not carry one purchase’s purpose onto the next. Categorize by the stated purpose')};
+ if(version==='v5-purchase-over-use')return {version,instruction:intakeInstruction.replace('Categorize by the stated purpose and space context, not store name.','Faithfully represent what the user says they purchased: do not infer an unstated use or intent. Use conventional spelling for ordinary words when unambiguous, but preserve names and uncertain wording. Categorize by the stated purpose and space context, not store name.')};
  throw Error('Unknown intake prompt version');
 }

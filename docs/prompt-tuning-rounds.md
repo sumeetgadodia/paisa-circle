@@ -43,6 +43,19 @@ is `PAISA_INTAKE_PROMPT=v1`; opt-in variants are explicit and logged. New compar
 need an approved budget. Pricing was checked against the official Gemini API
 [pricing documentation](https://aistudio.google.com/docs/pricing).
 
+## Production-review candidate — 12 December 2026
+
+The production review found that a duplicate warning was shown and the user
+explicitly chose to save a separate expense. This was expected behavior.
+
+One current output classified a luggage purchase as `Travel`. `v5-purchase-over-use`
+adds one general requirement: faithfully represent the stated purchase without
+inferring an unstated use or intent. It also asks for conventional spelling only
+when an ordinary word is unambiguous, while preserving names and uncertain wording.
+It is opt-in only, has an anonymized frozen regression case, and has not been sent
+to a provider, selected as the default, or deployed. The historical evaluation cap
+is exhausted; a fresh approved budget is required for the repeated v1-v5 comparison.
+
 Offline checks prove that the shared normalizer matches 54 released-output
 fixtures, v1 text is byte-for-byte unchanged, variant selection is isolated,
 and renamed output fields cannot duplicate an existing draft on append.

@@ -13,7 +13,7 @@
 .flow-progress>div{display:flex;gap:5px;margin-top:9px}.flow-progress i{flex:1;height:3px;background:#e5dfea;border-radius:4px}.flow-progress i.done{background:#6c5886}
 .flow-fields{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:0 2px 10px;scroll-padding:10px;scrollbar-width:thin}
 .flow-screen:not(:has(.flow-progress)) .flow-fields{flex:0 1 auto}
-.flow-fields>label,.phone-field>label{font:600 12px 'DM Sans',system-ui;color:#51495e;margin:0 0 8px}
+.flow-fields>label,.phone-field>label{display:block;font:600 12px 'DM Sans',system-ui;color:#51495e;margin:0 0 8px}.flow-fields>input+label{margin-top:20px}.flow-fields>.flow-choices+.budget-frequency{margin-top:22px}
 .flow-fields>input{font:16px 'DM Sans',system-ui;min-height:50px;padding:13px 14px;border:1px solid #ded5e7;border-radius:13px;background:#fff;color:#252433}
 .flow-screen input:focus-visible{outline:2px solid #cfc0df;outline-offset:2px}
 .flow-actions{flex:none;background:#f8f7f4;padding-top:10px;margin-top:6px}

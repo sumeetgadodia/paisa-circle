@@ -85,6 +85,11 @@ try{
  const answer=await call('/functions/v1/expense-intake',{entityId:space,today:'2026-12-07',message:'How much did I spend on return gifts this month?'});assert.match(answer.reply,/3,386/);
  const seller=await call('/rest/v1/rpc/expense_context_total',{target_entity:space,start_date:'2026-12-01',end_date:'2026-12-31',context_query:'Meesho'});assert.equal(seller.amount_minor,115000);
  const gifts=await call('/rest/v1/rpc/expense_context_total',{target_entity:space,start_date:'2026-12-01',end_date:'2026-12-31',expense_category:'Gifts'});assert.equal(gifts.amount_minor,388600);
+ const analysisItems=[['Noodles at lunch',7000,'Dining','2026-12-05'],['Bike parking',4000,'Travel','2026-12-06'],['Office party',120000,'Events','2026-12-05'],['Electronics purchase',200000,'Shopping','2026-12-06']].map(([merchant,amount_minor,category,expense_date])=>({merchant,amount_minor,currency:'INR',category,expense_date,payer_user_id:user.id}));
+ await call('/rest/v1/rpc/submit_with_receipt',{target_entity:space,batch_key:randomUUID(),items:analysisItems});
+ const average=await call('/functions/v1/expense-intake',{entityId:space,today:'2026-12-07',message:'Whats my daily avg spend on travel and eating this month'});assert.deepEqual(average.analysis.categories.sort(),['Dining','Travel']);assert.equal(average.analysis.days,7);assert.match(average.reply,/₹15\.71\/day/);
+ const excluded=await call('/functions/v1/expense-intake',{entityId:space,today:'2026-12-07',message:'Exclude noodles',analysis:average.analysis});assert.match(excluded.reply,/₹5\.71\/day/);assert.match(excluded.reply,/Excluding noodles/i);
+ report.push({name:'Daily averages and exclusions use deterministic category parts',passed:true});console.log('PASS Daily averages and exclusions use deterministic category parts');
  const privateSpace=space;await fixture();await assert.rejects(()=>call('/rest/v1/rpc/expense_context_total',{target_entity:privateSpace,start_date:'2026-12-01',end_date:'2026-12-31'}),/Space access denied/);
  report.push({name:'Purpose/seller/category totals and tenant isolation',passed:true});console.log('PASS Purpose/seller/category totals and tenant isolation');
 }catch(error){report.push({name:'Purpose totals',passed:false,error:error.message});console.log('FAIL Purpose totals '+error.message)}

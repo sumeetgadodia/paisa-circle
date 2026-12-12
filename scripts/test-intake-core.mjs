@@ -10,6 +10,7 @@ const originalPrompt=execFileSync('git',['show',released+':supabase/functions/ex
 const rules=JSON.parse(await readFile(new URL('../supabase/functions/_shared/expense-categories.json',import.meta.url),'utf8'));
 const originalModule=await import('data:text/javascript;base64,'+Buffer.from(originalPrompt.replace(/^import .*\n/,`const categoryRules=${JSON.stringify(rules)};\n`)).toString('base64'));
 assert.equal(intakeInstruction,originalModule.intakeInstruction);assert.equal(selectIntakePrompt().version,'v1');assert.equal(selectIntakePrompt('v1').instruction,intakeInstruction);
+const purchaseOverUse=selectIntakePrompt('v5-purchase-over-use');assert.equal(purchaseOverUse.version,'v5-purchase-over-use');assert.match(purchaseOverUse.instruction,/do not infer an unstated use or intent/);assert.match(purchaseOverUse.instruction,/conventional spelling for ordinary words/);
 const source=execFileSync('git',['show',released+':supabase/functions/expense-intake/index.ts'],{encoding:'utf8'});
 const helper=source.slice(source.indexOf('const withBreakdown='),source.indexOf('\nDeno.serve('));
 const legacyHelper=new Function('receiptParts',stripTypeScriptTypes(helper)+';return withBreakdown;')(receiptParts);

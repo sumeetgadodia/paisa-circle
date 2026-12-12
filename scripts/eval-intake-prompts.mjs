@@ -12,6 +12,7 @@ const scenarios=Object.freeze([
  {id:'hinglish-short',message:'kal sabzi pe 250 rupaye kharch kiye',expected:[{amount:250,category:'Groceries',date:'2026-12-06'}]},
  {id:'purpose-versus-seller',message:'Return gifts from Meesho Rs1150. Also bought a bracelet from my child’s schoolteacher for good luck, Rs1350.',expected:[{amount:1150,category:'Gifts',title:/gift/i},{amount:1350,category:'Shopping',title:/bracelet/i}]},
  {id:'budget-deposit-context',message:'I have already paid advance of Rs2000 so Rs16000 is remaining',conversation:[{role:'user',text:'My budget for the birthday event is 18000'}],expected:[{amount:2000,title:/birthday|event|advance/i}]},
+ {id:'goods-versus-future-use',message:'Cabin luggage bag 1200',expected:[{amount:1200,category:'Shopping',title:/luggage/i}]},
  {id:'mixed-receipt-long',message:'Corner Market receipt 00042, 5 December 2026. Milk qty2 rate60 amount120; rice qty1 rate300 amount300; T-shirt qty1 rate800 amount800; shampoo qty1 rate200 amount200; laundry detergent qty1 rate150 amount150; USB charging cable qty1 rate300 amount300. Subtotal1870. Bill discount70. FINAL PAID INR1800. Cash tendered2000, change200. This is one bill.',expected:[{amount:1800,date:'2026-12-05'}],items:[[/milk|rice/i,'Groceries'],[/shirt|cable/i,'Shopping'],[/shampoo/i,'Personal care'],[/detergent/i,'Home']]}
 ]);
 await mkdir(folder,{recursive:true});const lock=new URL('run.lock/',folder);await mkdir(lock);
@@ -49,6 +50,10 @@ try{
  if(process.env.EVAL_MODE==='independence'){
   await round('v4-independent-purchases','independent-purchases');await round('v1','final-baseline',1);await round('v4-independent-purchases','final-candidate',1);
   console.log('Independence comparison complete; review raw outputs.');
+ }else if(process.env.EVAL_MODE==='purchase-over-use'){
+  await round('v1','baseline');await round('v5-purchase-over-use','purchase-over-use');
+  await round('v1','final-baseline',1);await round('v5-purchase-over-use','final-candidate',1);
+  console.log('Purchase-over-use comparison complete; review raw outputs.');
  }else{
  await round('v1','baseline');await round('v2-items-first','items-first');await round('v3-description','description');
  const ranking=['v1','v2-items-first','v3-description'].map(version=>{const r=rows.filter(row=>row.version===version);return {version,pass:r.filter(row=>row.pass).length,errors:r.filter(row=>row.error).length,repairs:r.reduce((n,row)=>n+(row.applicationRepairs||0),0)}}).sort((a,b)=>b.pass-a.pass||a.errors-b.errors||a.repairs-b.repairs);
