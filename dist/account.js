@@ -13,7 +13,7 @@ async function api(path,body,method='POST',retry=true){
  try{const r=await fetch(base+path,{method,signal:controller.signal,headers:{apikey:key,'Content-Type':'application/json',Authorization:'Bearer '+(session?.access_token||key),Prefer:path.includes('chat_sessions')?'return=representation,resolution=merge-duplicates':'return=representation'},...(body?{body:JSON.stringify(body)}:{})});const text=await r.text();const data=text?JSON.parse(text):null;if(r.status===401&&session&&retry&&!path.startsWith('/auth/')){await refreshSession();return originalApi(path,body,method,false)}if(!r.ok)throw Error(data?.msg||data?.message||data?.error_description||data?.error||'Request failed');return data}
  catch(e){if(e.name==='AbortError')throw Error('This is taking too long. Your message is still here — please retry.');throw e}finally{clearTimeout(timer)}
 }
-function page(title,content){window.pcFlowDestroy?.();window.pcHomeVoiceDestroy?.();window.pcChatDestroy?.();window.pcNativeBackDestroy?.();document.querySelector('#app').innerHTML=`<section class="auth"><div class="brand">PaisaPulse</div><h1>${title}</h1><p>Every expense, in one clear place.</p><form id="account-form" class="auth-card">${content}<p id="account-error" role="alert" style="color:#bd4a43"></p></form></section>`;document.querySelector('#account-form').onsubmit=async e=>{e.preventDefault();const b=e.target.querySelector('button[type=submit]');if(b)b.disabled=true;try{await action(new FormData(e.target))}catch(err){const error=document.querySelector('#account-error');if(error){error.textContent=err.fieldHandled?'':err.message;if(!err.fieldHandled){error.tabIndex=-1;error.focus({preventScroll:true});error.scrollIntoView({block:'nearest'})}}}finally{if(b)b.disabled=false}}}
+function page(title,content){window.pcReceiptShareDestroy?.();window.pcFlowDestroy?.();window.pcHomeVoiceDestroy?.();window.pcChatDestroy?.();window.pcNativeBackDestroy?.();document.querySelector('#app').innerHTML=`<section class="auth"><div class="brand">PaisaPulse</div><h1>${title}</h1><p>Every expense, in one clear place.</p><form id="account-form" class="auth-card">${content}<p id="account-error" role="alert" style="color:#bd4a43"></p></form></section>`;document.querySelector('#account-form').onsubmit=async e=>{e.preventDefault();const b=e.target.querySelector('button[type=submit]');if(b)b.disabled=true;try{await action(new FormData(e.target))}catch(err){const error=document.querySelector('#account-error');if(error){error.textContent=err.fieldHandled?'':err.message;if(!err.fieldHandled){error.tabIndex=-1;error.focus({preventScroll:true});error.scrollIntoView({block:'nearest'})}}}finally{if(b)b.disabled=false}}}
 async function signout(){
  const button=document.querySelector('#account-signout');
  if(button){button.disabled=true;button.textContent='Signing out…'}
@@ -220,6 +220,24 @@ const renderLanding=async function(preferredView){
  window.pcHome=()=>landing('home').catch(error=>alert(error.message));
  navigation.querySelector('[data-view=home]').onclick=window.pcHome;
  action=chat.submit;
+ window.pcReceiptShareDestroy=window.PaisaReceiptShare?.mount({
+  userId:chatUserId,
+  spaceId:space.id,
+  async writableSpaces(){
+   const membership=await api('/rest/v1/entity_members?select=entity_id,role&user_id=eq.'+encodeURIComponent(chatUserId),null,'GET');
+   const ids=new Set(membership.filter(entry=>entry.role!=='viewer').map(entry=>entry.entity_id));
+   return spaces.filter(entry=>ids.has(entry.id));
+  },
+  async switchSpace(id){
+   if(session?.user?.id!==chatUserId)throw Error('Sign in again to continue.');
+   const previous=localStorage.getItem('pcActiveSpace');
+   localStorage.setItem('pcActiveSpace',id);
+   try{await landing('chat')}
+   catch(error){if(previous)localStorage.setItem('pcActiveSpace',previous);throw error}
+  },
+  openChat:()=>{openView('chat');chat.reveal()},
+  attach:file=>chat.attachReceipt(file,{shared:true})
+ });
 };
 let landingRequest=null;
 landing=function(preferredView){if(landingRequest)return landingRequest;const root=document.querySelector('#app');root.classList.add('is-hydrating');root.setAttribute('aria-busy','true');landingRequest=renderLanding(preferredView).finally(()=>{root.classList.remove('is-hydrating');root.removeAttribute('aria-busy');landingRequest=null;requestAnimationFrame(()=>root.querySelector('.chat-active #first-expenses')?.focus({preventScroll:true}))});return landingRequest};

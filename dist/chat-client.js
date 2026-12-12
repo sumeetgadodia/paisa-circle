@@ -78,13 +78,13 @@ window.PaisaChat={async mount({api,base,key,space,people,user,form,composer,mone
   input.placeholder=state.metadata.editingId?'Anything else to change?':state.drafts.some(d=>!Number(d.amount))?'How much was it?':state.drafts.length?'Who paid?':'Message Tara…';
   cancelAnimationFrame(scrollFrame);
   if(nearBottom){followLatest=true;scrollFrame=requestAnimationFrame(()=>{if(active)thread.scrollTop=thread.scrollHeight});newReply.hidden=true}else{thread.scrollTop=previous;newReply.hidden=false}
-  const receiptName=state.metadata.receiptName;attachment.hidden=!state.metadata.receiptId;if(!attachment.hidden){attachment.replaceChildren();const label=document.createElement('span');label.textContent=receiptName||'Receipt attached';attachment.append(label,actionButton('×',()=>{rawReceipt=null;delete state.metadata.receiptId;delete state.metadata.receiptName;render();saveState()},'remove-attachment'))}
+  const receiptName=state.metadata.receiptName;attachment.hidden=!state.metadata.receiptId;if(!attachment.hidden){attachment.replaceChildren();const label=document.createElement('span');label.textContent=receiptName||'Receipt attached';attachment.append(label,actionButton('×',()=>{rawReceipt=null;delete state.metadata.receiptId;delete state.metadata.receiptName;delete state.metadata.reviewSharedReceipt;render();saveState()},'remove-attachment'))}
  }
  thread.onscroll=()=>{followLatest=thread.scrollHeight-thread.clientHeight-thread.scrollTop<100;if(followLatest)newReply.hidden=true};newReply.onclick=()=>{followLatest=true;thread.scrollTop=thread.scrollHeight;newReply.hidden=true};
  input.value=state.metadata.composer||'';input.oninput=()=>{input.style.height='auto';input.style.height=Math.min(124,Math.max(44,input.scrollHeight))+'px';state.metadata.composer=input.value;sendButton.disabled=busy||voiceBusy||!canWrite||(!input.value.trim()&&!state.metadata.receiptId);clearTimeout(timer);timer=setTimeout(saveState,500)};
  input.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();form.requestSubmit()}};
  function setBusy(value){busy=value;render()}
- function discard(text='Discarded. What would you like to add instead?'){state.drafts=[];state.metadata.batchKey=crypto.randomUUID();for(const key of ['activePrompt','editingId','payer','receiptId','receiptName','moneyDraft'])delete state.metadata[key];for(const e of state.messages)if(['money_confirm','money_person'].includes(e.kind))e.resolved=true;message(typeof text==='string'?text:'Discarded. Nothing was saved.');input.focus()}
+ function discard(text='Discarded. What would you like to add instead?'){state.drafts=[];state.metadata.batchKey=crypto.randomUUID();for(const key of ['activePrompt','editingId','payer','receiptId','receiptName','reviewSharedReceipt','moneyDraft'])delete state.metadata[key];for(const e of state.messages)if(['money_confirm','money_person'].includes(e.kind))e.resolved=true;message(typeof text==='string'?text:'Discarded. Nothing was saved.');input.focus()}
  async function presentDraft(){
   state.metadata.activePrompt=null;
   const missing=state.drafts.find(d=>!Number(d.amount));
@@ -127,7 +127,7 @@ window.PaisaChat={async mount({api,base,key,space,people,user,form,composer,mone
   try{const rows=state.drafts.filter(d=>!d.duplicateOf).map(d=>{if(!Number.isFinite(Number(d.amount))||Number(d.amount)<=0)throw Error('Please enter a positive amount.');return{merchant:d.merchant,amount_minor:Math.round(Number(d.amount)*100),currency:d.currency||'INR',category:d.category||'Other',expense_date:d.date,payer_user_id:payer.userId,payment_source:payer.source,intake_suggestions:expenseContext(d)}});
    if(!rows.length){discard('Those expenses were already recorded, so I haven’t added them again.');return}
    const result=await rpc('submit_with_receipt',{target_entity:space.id,batch_key:state.metadata.batchKey,items:rows,receipt_id:state.metadata.receiptId||null});
-   const suggestions=state.drafts.filter(d=>d.recurrence&&!d.duplicateOf);window.pcRefreshNeeded=true;state.metadata.lastSavedIds=result.map(e=>e.id);state.drafts=[];state.metadata.activePrompt=null;state.metadata.payer=null;if(payer.source!=='shared_fund')state.metadata.defaultPayer={userId:payer.userId,source:payer.source};state.metadata.batchKey=crypto.randomUUID();delete state.metadata.receiptId;delete state.metadata.receiptName;rawReceipt=null;lastRetry=null;
+   const suggestions=state.drafts.filter(d=>d.recurrence&&!d.duplicateOf);window.pcRefreshNeeded=true;state.metadata.lastSavedIds=result.map(e=>e.id);state.drafts=[];state.metadata.activePrompt=null;state.metadata.payer=null;if(payer.source!=='shared_fund')state.metadata.defaultPayer={userId:payer.userId,source:payer.source};state.metadata.batchKey=crypto.randomUUID();delete state.metadata.receiptId;delete state.metadata.receiptName;delete state.metadata.reviewSharedReceipt;rawReceipt=null;lastRetry=null;
    const total=result.reduce((n,e)=>n+Number(e.amount_minor),0),payerName=payer.userId===user.id?'You':person(payer.userId)?.display_name||'Member';
    message(`Saved ${money(total)}${result.length>1?' across '+result.length+' expenses':''}. ${payer.source==='shared_fund'?'Paid from shared funds.':payer.source==='advance'?payerName+' paid from their advance.':payerName+' paid.'}\n${result.every(e=>e.status==='approved')?'Approved and included in your spending.':'Sent to an admin for approval.'}`,'saved',{expenseIds:result.map(e=>e.id)});
    for(const d of suggestions){const expense=result.find(e=>e.merchant===d.merchant);if(expense)message(`${d.merchant} may repeat ${d.recurrence}. Save a reminder?`,'recurrence',{expenseId:expense.id,frequency:d.recurrence})}
@@ -165,13 +165,46 @@ window.PaisaChat={async mount({api,base,key,space,people,user,form,composer,mone
    if(!state.metadata.payer&&!state.metadata.editingId&&space.kind==='personal')state.metadata.payer=preferredPayer();
    rawReceipt=null;lastRetry=null;saveState();
    const complete=state.drafts.every(d=>Number(d.amount)>0&&!d.duplicateOf&&d.currency==='INR');
-   if(complete&&state.metadata.payer&&!state.metadata.editingId){const payer=state.metadata.payer;setBusy(false);await saveExpenses(payer)}else await presentDraft();
+   if(complete&&state.metadata.payer&&!state.metadata.editingId&&!state.metadata.reviewSharedReceipt){const payer=state.metadata.payer;setBusy(false);await saveExpenses(payer)}else await presentDraft();
   }catch(e){message(e.message,'error')}finally{setBusy(false)}
  }
  composer.addEventListener('click',event=>{if(canWrite&&!event.target.closest('button,textarea'))input.focus()});
  form.onsubmit=e=>{e.preventDefault();send()};
  attach.onclick=()=>document.querySelector('#receipt-input').click();
- document.querySelector('#receipt-input').onchange=async e=>{const file=e.target.files[0];if(!file)return;if(file.size>5*1024*1024||!['image/png','image/jpeg','image/webp'].includes(file.type)){message('Choose a JPG, PNG or WebP receipt smaller than 5 MB.','error');return}setBusy(true);try{const path=space.id+'/'+user.id+'/'+crypto.randomUUID();const r=await fetch(base+'/storage/v1/object/receipts/'+path,{method:'POST',headers:{apikey:key,Authorization:'Bearer '+getAccessToken(),'content-type':file.type},body:file,signal:AbortSignal.timeout(20000)});if(!r.ok)throw Error('Receipt upload failed. Please try again.');const assets=await api('/rest/v1/receipt_assets',{entity_id:space.id,storage_path:path,content_type:file.type,byte_size:file.size,created_by:user.id});state.metadata.receiptId=assets[0].id;state.metadata.receiptName=file.name;rawReceipt=await receiptPayload(file);saveState()}catch(error){message(error.message,'error')}finally{setBusy(false)}};
+ async function attachReceipt(file,{shared=false}={}){
+  if(!active||!isCurrentUser()||!canWrite||busy||voiceBusy)throw Error('Tara is busy or you cannot add expenses to this Space.');
+  if(shared&&(state.drafts.length||state.metadata.receiptId||state.metadata.moneyDraft||input.value.trim())){
+   throw Error('This Space already has an unfinished draft. Cancel this picker and finish your draft, then share the photo again.');
+  }
+  if(!file.size||file.size>5*1024*1024||!['image/png','image/jpeg','image/webp'].includes(file.type)){
+   throw Error('Choose a JPG, PNG or WebP receipt smaller than 5 MB.');
+  }
+  setBusy(true);
+  try{
+   const image=await receiptPayload(file);
+   if(!active||!isCurrentUser())throw Error('This chat changed. Choose a Space again.');
+   const path=space.id+'/'+user.id+'/'+crypto.randomUUID();
+   const response=await fetch(base+'/storage/v1/object/receipts/'+path,{
+    method:'POST',headers:{apikey:key,Authorization:'Bearer '+getAccessToken(),'content-type':file.type},
+    body:file,signal:AbortSignal.timeout(20000)
+   });
+   if(!response.ok)throw Error('Receipt upload failed. Please try again.');
+   const assets=await api('/rest/v1/receipt_assets',{entity_id:space.id,storage_path:path,content_type:file.type,byte_size:file.size,created_by:user.id});
+   if(!active||!isCurrentUser())throw Error('This chat changed. Choose a Space again.');
+   state.metadata.receiptId=assets[0].id;
+   state.metadata.receiptName=file.name;
+   state.metadata.reviewSharedReceipt=shared;
+   rawReceipt=image;
+   if(shared)message('Receipt attached. Tap Send to read it, then review the expense before saving.');
+   saveState();
+  }finally{setBusy(false)}
+ }
+ document.querySelector('#receipt-input').onchange=async event=>{
+  const file=event.target.files[0];
+  event.target.value='';
+  if(!file)return;
+  try{await attachReceipt(file)}catch(error){message(error.message,'error')}
+ };
  const voiceButton=document.createElement('button');voiceButton.type='button';voiceButton.className='composer-tool chat-voice';voiceButton.disabled=!canWrite;tools.append(voiceButton);
  const voiceStatus=document.createElement('p');voiceStatus.className='voice-status';composer.append(voiceStatus);
  voiceControl=window.PaisaVoice.mount({button:voiceButton,input,status:voiceStatus,transcribe:audio=>api('/functions/v1/expense-intake',{entityId:space.id,...audio}),isCurrent:()=>active&&isCurrentUser(),onBusy:value=>{voiceBusy=value;render()}});
@@ -180,6 +213,6 @@ window.PaisaChat={async mount({api,base,key,space,people,user,form,composer,mone
  else if(state.messages.at(-1)?.role==='user'){const previous=state.messages.at(-1).text;lastRetry=()=>send(previous);state.messages.push({id:crypto.randomUUID(),kind:'error',role:'assistant',text:'Your last message wasn’t finished. You can retry it without starting over.'})}
  else if(state.messages.at(-1)?.kind==='error'){const previous=[...state.messages].reverse().find(m=>m.role==='user');if(previous)lastRetry=()=>send(previous.text)}
  render();
- return{submit:()=>send(),submitText:text=>send(text),flush:saveState,reveal:()=>{followLatest=true;syncViewport();render()},destroy:()=>{active=false;clearTimeout(timer);cancelAnimationFrame(scrollFrame);cancelAnimationFrame(viewportFrame);viewport?.removeEventListener('resize',syncViewport);window.removeEventListener('resize',syncViewport);window.removeEventListener('paisa-back',nativeBack);voiceControl?.destroy()}};
+ return{attachReceipt,submit:()=>send(),submitText:text=>send(text),flush:saveState,reveal:()=>{followLatest=true;syncViewport();render()},destroy:()=>{active=false;clearTimeout(timer);cancelAnimationFrame(scrollFrame);cancelAnimationFrame(viewportFrame);viewport?.removeEventListener('resize',syncViewport);window.removeEventListener('resize',syncViewport);window.removeEventListener('paisa-back',nativeBack);voiceControl?.destroy()}};
 }};
 })();
