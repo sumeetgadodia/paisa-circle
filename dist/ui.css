@@ -419,6 +419,7 @@ body:has(.dashboard-view){background:#eeece8}
 .home-voice:disabled{opacity:.5;cursor:default}.home-voice.transcribing{font-size:10px}
 .voice-status{font:11px/1.5 'DM Sans',system-ui;color:#7b718a;margin:8px 0 0;max-width:none!important}
 .voice-status:empty{display:none}
+.voice-permission-dialog{width:min(360px,calc(100% - 32px));border:0;border-radius:22px;padding:24px;background:#fff;color:#252433;box-shadow:0 24px 80px #102d3055}.voice-permission-dialog::backdrop{background:#102d3055;backdrop-filter:blur(3px)}.voice-permission-icon{display:grid;place-items:center;width:42px;height:42px;border-radius:13px;background:#f0eaf7;color:#6c5886}.voice-permission-dialog h2{margin:16px 0 8px;font:600 21px/1.2 'DM Sans',system-ui}.voice-permission-dialog p{margin:0;color:#746f7b;font:13px/1.55 'DM Sans',system-ui}.voice-permission-dialog>div:last-child{display:flex;justify-content:flex-end;align-items:center;gap:10px;margin-top:22px}.voice-permission-dialog .setup-back{margin:0}.voice-permission-dialog .button{min-height:42px;margin:0;padding:10px 14px;border-radius:11px}
 .composer-tool.chat-voice{width:auto;gap:4px;padding:0 6px;display:flex;font:500 10px 'DM Sans',system-ui}
 .auth[data-view=home] .restored-overview{margin-top:20px}
 .home-ai-composer{padding:14px 16px;margin-bottom:18px}
@@ -509,7 +510,7 @@ body:has(.dashboard-view){background:#eeece8}
 .flow-progress>div{display:flex;gap:5px;margin-top:9px}.flow-progress i{flex:1;height:3px;background:#e5dfea;border-radius:4px}.flow-progress i.done{background:#6c5886}
 .flow-fields{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:0 2px 10px;scroll-padding:10px;scrollbar-width:thin}
 .flow-screen:not(:has(.flow-progress)) .flow-fields{flex:0 1 auto}
-.flow-fields>label,.phone-field>label{font:600 12px 'DM Sans',system-ui;color:#51495e;margin:0 0 8px}
+.flow-fields>label,.phone-field>label{display:block;font:600 12px 'DM Sans',system-ui;color:#51495e;margin:0 0 8px}.flow-fields>input+label{margin-top:20px}.flow-fields>.flow-choices+.budget-frequency{margin-top:22px}
 .flow-fields>input{font:16px 'DM Sans',system-ui;min-height:50px;padding:13px 14px;border:1px solid #ded5e7;border-radius:13px;background:#fff;color:#252433}
 .flow-screen input:focus-visible{outline:2px solid #cfc0df;outline-offset:2px}
 .flow-actions{flex:none;background:#f8f7f4;padding-top:10px;margin-top:6px}

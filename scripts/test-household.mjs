@@ -32,6 +32,8 @@ const viewerInv=(await rpc('my_invitations',viewer,{}))[0];await rpc('respond_in
 await rpc('invite_person',owner,{target_entity:space,phone:viewer.phone,invite_role:'viewer'});const vi=(await rpc('my_invitations',viewer,{}))[0];await rpc('respond_invitation',viewer,{invitation_id:vi.id,accept:true});
 const item=(u,amount=12000,source='member')=>({merchant:'Integration expense',amount_minor:amount,category:'Groceries',expense_date:'2026-12-05',payer_user_id:u.user.id,payment_source:source,currency:'INR'});
 const submit=(u,items,batch=randomUUID(),target=space)=>rpc('submit_expense_batch',u,{target_entity:target,batch_key:batch,items});
+const eventSpace=await rpc('create_space_setup',owner,{space_name:'Birthday test '+Date.now(),space_kind:'team',space_goal:'Track the celebration',space_purpose:'event',space_start_date:'2026-12-10',space_end_date:'2026-12-12',invite_phones:[],budget_amount_minor:1800000,budget_frequency:'lifetime'});
+const eventDetails=(await get('entities',owner,'?id=eq.'+eventSpace))[0];assert.equal(eventDetails.purpose,'event');assert.equal(eventDetails.starts_on,'2026-12-10');assert.equal(eventDetails.ends_on,'2026-12-12');const eventBudget=await rpc('current_budget',owner,{target_entity:eventSpace});assert.equal(eventBudget.frequency,'lifetime');await submit(owner,[item(owner,200000)],randomUUID(),eventSpace);assert.equal((await rpc('space_snapshot',owner,{target_entity:eventSpace})).spent_minor,200000);pass('event spaces retain purpose, dates, and a total budget');
 await denied('viewer cannot submit',()=>submit(viewer,[item(viewer)]));
 await denied('outsider cannot submit',()=>submit(outsider,[item(outsider)]));
 await denied('cross-space payer is rejected',()=>submit(owner,[item(outsider)]));
