@@ -14,6 +14,43 @@ export const withBreakdown=(e:any)=>{
 export function intakeParts(context:any,image?:{mimeType:string,imageBase64:string}){
  const parts:any[]=[{text:JSON.stringify(context)}];if(image?.imageBase64)parts.push({inline_data:{mime_type:image.mimeType||'image/jpeg',data:image.imageBase64}});return parts;
 }
+// Saved purchases are ledger records; only an unresolved clarification may supply chat context.
+export function intakeUserContext({ today, kind, messages, drafts = [], message = '', hasImage = false, history = [] }:any) {
+  const activeDrafts = hasImage ? [] : drafts.filter((draft:any) => !findExpenseDuplicate({
+    ...draft, expenseDate: draft.expenseDate || draft.date
+  }, history));
+  let conversation:any[] = [];
+  if (!hasImage && !drafts.length && Array.isArray(messages)) {
+    const turns = messages.filter(entry => entry?.role === 'user' || entry?.role === 'assistant');
+    // The client may have already persisted the current turn before calling intake.
+    if (turns.at(-1)?.role === 'user' && String(turns.at(-1).text || '').trim() === message.trim()) turns.pop();
+    const previous = turns.at(-1);
+    // A saved, discarded, errored or staged expense ends the prior extraction.
+    // Only a clarification without a draft (e.g. a budget question) needs prior input.
+    if (previous?.role === 'assistant' && (!previous.kind || previous.kind === 'text')
+      && /\?|\btell me\b|\bplease\b/i.test(String(previous.text || ''))
+      && !/^(?:Discarded|Skipped|Kept|Undone|Cancelled)\b/i.test(String(previous.text || ''))) {
+      const prior = turns.at(-2);
+      if (prior?.role === 'user') conversation = [{ role: 'user', text: String(prior.text || '').slice(0, 800) }];
+    }
+  }
+  return { today, space: { kind }, conversation, drafts: activeDrafts, message };
+}
+
+export function findExpenseDuplicate(expense:any, history:any[]) {
+  if (!(expense.amount > 0)) return null;
+  const title = String(expense.merchant || '').trim().toLowerCase();
+  const seller = String(expense.merchantName || '').trim().toLowerCase();
+  return history.find(row => {
+    if (row.amount_minor !== Math.round(expense.amount * 100)
+      || row.currency !== (expense.currency || 'INR')
+      || row.expense_date !== expense.expenseDate
+      || ['declined', 'voided'].includes(row.status)) return false;
+    const oldTitle = String(row.merchant || '').trim().toLowerCase();
+    const oldSeller = String(row.intake_suggestions?.merchant_name || '').trim().toLowerCase();
+    return Boolean(title && title === oldTitle) || Boolean(seller && seller === (oldSeller || oldTitle));
+  })?.id || null;
+}
 export function intakeModelRequest(instruction:string,parts:any[]){return {systemInstruction:{parts:[{text:instruction}]},contents:[{parts}],generationConfig:{responseMimeType:'application/json',temperature:0.1,maxOutputTokens:4096}}}
 export function normalizeIntake(parsed:any,{today,pending=[],history=[],version='v1'}:any){
    const title=(e:any)=>version==='v3-description'?e.description||e.merchant:e.merchant;

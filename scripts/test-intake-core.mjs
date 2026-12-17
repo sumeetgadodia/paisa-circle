@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {stripTypeScriptTypes} from 'node:module';
 import {readFile} from 'node:fs/promises';
-import {normalizeIntake,intakeParts,intakeModelRequest} from '../supabase/functions/expense-intake/core.ts';
+import {normalizeIntake,intakeParts,intakeModelRequest,intakeUserContext,findExpenseDuplicate} from '../supabase/functions/expense-intake/core.ts';
 import {intakeInstruction,selectIntakePrompt,categories} from '../supabase/functions/expense-intake/prompt.ts';
+import {buildDocumentRequest,documentResult} from '../supabase/functions/expense-intake/document.ts';
 import {receiptParts} from '../supabase/functions/_shared/receipt-parts.mjs';
 const released='94978c2';
 const originalPrompt=execFileSync('git',['show',released+':supabase/functions/expense-intake/prompt.ts'],{encoding:'utf8'});
@@ -25,3 +26,42 @@ for(const sample of [{expenses:null},{expenses:Array.from({length:31},()=>({}))}
 assert.throws(()=>selectIntakePrompt('unknown'));
 const c={today:'2026-12-07',message:'Milk 64'};assert.deepEqual(intakeParts(c),[{text:JSON.stringify(c)}]);assert.equal(intakeModelRequest(intakeInstruction,intakeParts(c)).generationConfig.maxOutputTokens,4096);
 console.log(`PASS released prompt unchanged; ${samples.length} legacy parser comparisons; variant isolation, append preservation and builder invariants`);
+
+// Regression: completed chat turns must never become expenses again on a new message.
+const today='2026-12-17';
+const user=text=>({role:'user',kind:'text',text});
+const assistant=(kind,text)=>({role:'assistant',kind,text});
+const savedChat=[user('Dinner 1582'),assistant('saved','Saved ₹1,582.'),user('Train ticket 30'),assistant('saved','Saved ₹30.')];
+const fresh={today,kind:'personal',drafts:[],message:'Cake 149, tea 110'};
+for(const messages of [savedChat,[...savedChat,user(fresh.message)]]){
+ const context=intakeUserContext({...fresh,messages});
+ assert.deepEqual(context.conversation,[]);
+ assert.equal(context.message,fresh.message);
+ assert.deepEqual(context.drafts,[]);
+}
+const discarded=[...savedChat,user('Lunch 680'),assistant('draft','Lunch 680'),assistant('text','Discarded. What would you like to add instead?')];
+assert.deepEqual(intakeUserContext({...fresh,messages:discarded}).conversation,[]);
+const budget=[...savedChat,user('My budget for the event is 18000'),assistant('text','Tell me what you have already paid.')];
+assert.deepEqual(intakeUserContext({...fresh,message:'I paid an advance of 2000',messages:budget}).conversation,[{role:'user',text:'My budget for the event is 18000'}]);
+const unfinished={merchant:'Tea',amount:110,date:today,category:'Dining',currency:'INR'};
+const draftContext=intakeUserContext({...fresh,drafts:[unfinished],messages:savedChat});
+assert.deepEqual(draftContext.conversation,[]);
+assert.deepEqual(draftContext.drafts,[unfinished]);
+const appended=normalizeIntake({draftAction:'append',expenses:[{merchant:'Cake',amount:149,category:'Dining'}]},{today,pending:draftContext.drafts});
+assert.deepEqual(appended.expenses.map(e=>e.amount),[110,149]);
+const image=intakeUserContext({...fresh,drafts:[unfinished],messages:budget,hasImage:true});
+assert.deepEqual(image.conversation,[]);
+assert.deepEqual(image.drafts,[]);
+const imageOutput=normalizeIntake({draftAction:'append',expenses:[{merchant:'Receipt',amount:587,category:'Health'}]},{today,pending:image.drafts});
+assert.deepEqual(imageOutput.expenses.map(e=>e.amount),[587]);
+const document=buildDocumentRequest({pages:[{number:1,text:'Receipt - medicine ₹587'}]},'v2');
+assert(document);
+const documentOutput=documentResult(document,{kind:'receipt',draftAction:'append',expenses:[{merchant:'Receipt',amount:587,category:'Health'}]},today);
+assert.deepEqual(documentOutput.expenses.map(e=>e.amount),[587]);
+assert.equal(findExpenseDuplicate({merchant:'Receipt',amount:587,currency:'INR',expenseDate:today},[{id:'existing',merchant:'Receipt',amount_minor:58700,currency:'INR',expense_date:today,status:'approved'}]),'existing');
+console.log('PASS saved and discarded text isolation, unresolved clarification, draft append, image isolation, PDF intake and exact duplicate warning');
+
+const staleContext=intakeUserContext({...fresh,drafts:[unfinished],messages:savedChat,history:[{id:'previous',merchant:'Tea',amount_minor:11000,currency:'INR',expense_date:today,status:'approved'}]});
+assert.deepEqual(staleContext.drafts,[]);
+assert.deepEqual(normalizeIntake({draftAction:'append',expenses:[{merchant:'Cake',amount:149,category:'Dining'}]},{today,pending:staleContext.drafts}).expenses.map(e=>e.amount),[149]);
+console.log('PASS saved matching drafts stay excluded through append normalization');

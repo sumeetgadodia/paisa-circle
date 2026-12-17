@@ -1,5 +1,5 @@
 // A bounded fallback and one brief retry for transient provider failures.
-export async function generateContent(payload:unknown,timeoutMs=18000):Promise<Response>{
+export async function generateContent(payload:unknown,timeoutMs=18000,primaryTimeoutMs=5000):Promise<Response>{
  const primary=Deno.env.get('GEMINI_MODEL')||'gemini-3.1-flash-lite';
  const fallback=Deno.env.get('GEMINI_FALLBACK_MODEL')||'gemini-3.5-flash-lite';
  const models=[primary,...(fallback!==primary&&fallback!=='none'?[fallback,fallback]:[])];
@@ -10,7 +10,7 @@ export async function generateContent(payload:unknown,timeoutMs=18000):Promise<R
   try{
    if(index===2)await new Promise(resolve=>setTimeout(resolve,250));
    last=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(models[index])}:generateContent`,{
-    method:'POST',signal:AbortSignal.timeout(index===0&&models.length>1?Math.min(5000,remaining):remaining),
+    method:'POST',signal:AbortSignal.timeout(index===0&&models.length>1?Math.min(primaryTimeoutMs,remaining):remaining),
     headers:{'content-type':'application/json','x-goog-api-key':Deno.env.get('GEMINI_API_KEY')!},body:JSON.stringify(payload)
    });
    if(last.ok||![404,408,429,500,502,503,504].includes(last.status)||index===models.length-1)return last;

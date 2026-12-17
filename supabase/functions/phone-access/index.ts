@@ -1,13 +1,16 @@
+import { allowedAppOrigin } from '../_shared/app-origin.mjs';
+import { readTextBounded } from '../_shared/bounded-body.mjs';
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2';
 Deno.serve(async request=>{
- const origin=request.headers.get('origin')||'http://localhost:3002';
- const allowed=[Deno.env.get('APP_ORIGIN')||'http://localhost:3002','http://127.0.0.1:3002'];
- if(!allowed.includes(origin))return Response.json({error:'Origin not allowed.'},{status:403});
+ const origin = allowedAppOrigin(request);
+ if (!origin)return Response.json({error:'Origin not allowed.'},{status:403});
  const headers={'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Headers':'authorization,apikey,content-type,prefer','Access-Control-Allow-Methods':'POST,OPTIONS',Vary:'Origin'};
  const reply=(data:unknown,status=200)=>Response.json(data,{status,headers});
  if(request.method==='OPTIONS')return new Response(null,{headers});
  if(request.method!=='POST')return reply({error:'Method not allowed.'},405);
- const text=await request.text();if(text.length>2048)return reply({error:'Request too large.'},413);
+ let text;
+  try { text = await readTextBounded(request, 2048); } catch { return reply({ error: 'Could not read request.' }, 400); }
+  if (text === null)return reply({error:'Request too large.'},413);
  let body;try{body=JSON.parse(text)}catch{return reply({error:'Enter your number and password.'},400)}
  const phone=body?.phone,password=body?.password;
  if(typeof phone!=='string'||!/^\+[1-9]\d{7,14}$/.test(phone))return reply({error:'Check your mobile number.'},400);

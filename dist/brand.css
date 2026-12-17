@@ -1,0 +1,14 @@
+.paisapulse-logo {
+  display: block;
+  width: 140px;
+  max-width: 100%;
+  height: auto;
+}
+
+.site-header .paisapulse-logo {
+  width: clamp(104px, 25vw, 156px);
+}
+
+.space-context .paisapulse-logo {
+  width: 76px;
+}

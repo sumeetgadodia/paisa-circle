@@ -1,5 +1,7 @@
 (()=>{
 const clone=value=>JSON.parse(JSON.stringify(value));
+const expenseWords=value=>value.toLowerCase().normalize('NFKC').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+const expenseMatches=(merchant,query)=>(' '+expenseWords(merchant)+' ').includes(' '+expenseWords(query)+' ');
 const expenseContext=d=>({merchant_name:d.merchantName||null,subcategory:d.subcategory||null,note:d.note||null,receipt:d.receipt||null,line_items:d.lineItems||[]});
 async function receiptPayload(blob){
  let source=blob;
@@ -17,6 +19,8 @@ window.PaisaChat={async mount({api,base,key,space,people,user,form,composer,mone
  state.messages=state.messages.filter(m=>!(m.role==='assistant'&&!m.kind&&/^Hi .+ — what did you spend\? Send a note or attach a receipt\.$/.test(m.text)));
  state.metadata.batchKey||=crypto.randomUUID();
  let active=true,busy=false,queue=Promise.resolve(),timer,rawReceipt=null,lastRetry=null,voiceControl,voiceBusy=false,scrollFrame,followLatest=true;
+ const receiptLifetime=new AbortController();
+ let documentAttachment=null;
  const canWrite=people.some(p=>p.user_id===user.id&&p.role!=='viewer');
  const admin=people.some(p=>p.user_id===user.id&&['owner','admin'].includes(p.role));
  const surface=document.querySelector('.auth');
@@ -33,7 +37,7 @@ window.PaisaChat={async mount({api,base,key,space,people,user,form,composer,mone
  viewport?.addEventListener('resize',syncViewport);window.addEventListener('resize',syncViewport);syncViewport();
  const attachment=document.createElement('div');attachment.className='chat-attachment';attachment.hidden=true;
  composer.prepend(attachment);
- const attach=document.createElement('button');attach.type='button';attach.className='composer-tool';attach.setAttribute('aria-label','Attach a receipt');attach.innerHTML=window.PaisaIcons.attach;tools.append(attach);
+ const attach=document.createElement('button');attach.type='button';attach.className='composer-tool';attach.setAttribute('aria-label','Attach a file');attach.innerHTML=window.PaisaIcons.attach;tools.append(attach);
  const newReply=document.createElement('button');newReply.type='button';newReply.className='new-reply';newReply.textContent='New reply ↓';newReply.hidden=true;
  const footer=document.createElement('div');footer.className='chat-footnote';footer.textContent='Shared with your space only after you confirm payment.';
  form.replaceChildren(thread,newReply,composer,footer);
@@ -63,6 +67,9 @@ window.PaisaChat={async mount({api,base,key,space,people,user,form,composer,mone
     }
    }
    if(entry.kind==='duplicate'&&entry.id===state.metadata.activePrompt){appendChoices(row,[['Keep separate',()=>{state.drafts.forEach(d=>d.duplicateOf=null);presentDraft()}],['Skip duplicates',()=>{state.drafts=state.drafts.filter(d=>!d.duplicateOf);if(state.drafts.length)presentDraft();else discard('Skipped the duplicates. Nothing was added.')}]]);}
+   if(entry.kind==='saved_review'&&entry.id===state.metadata.activePrompt){
+    appendChoices(row,entry.choices.map(({id,label})=>[label,()=>openExpense(id)]));
+   }
    if(entry.kind==='saved'){const ids=entry.expenseIds||[];const choices=[['View expense',()=>openExpense(ids[0])]];if(ids.some(id=>state.metadata.lastSavedIds?.includes(id)))choices.push(['Undo',askUndo]);appendChoices(row,choices)}
    if(entry.kind==='undo'&&entry.id===state.metadata.activePrompt)appendChoices(row,[['Undo entry',undo],['Keep it',()=>{state.metadata.activePrompt=null;message('Kept your expense.')}]]);
    if(entry.kind==='recurrence'&&!entry.resolved)appendChoices(row,[[`Mark ${entry.frequency}`,()=>setRecurrence(entry,true)],['One-off',()=>setRecurrence(entry,false)]]);
@@ -73,18 +80,37 @@ window.PaisaChat={async mount({api,base,key,space,people,user,form,composer,mone
    thread.append(row);
   }
   if(busy){const thinking=document.createElement('div');thinking.className='assistant-thinking';thinking.setAttribute('role','status');thinking.innerHTML='<span></span><span></span><span></span><small>Working on it</small>';thread.append(thinking)}
-  sendButton.disabled=busy||voiceBusy||!canWrite||(!input.value.trim()&&!state.metadata.receiptId);if(voiceControl&&!voiceBusy)voiceButton.disabled=busy||!canWrite;attach.disabled=busy||voiceBusy||!canWrite;input.disabled=!canWrite;
+  sendButton.disabled=busy||voiceBusy||!canWrite||(!input.value.trim()&&!state.metadata.receiptId&&!documentAttachment);if(voiceControl&&!voiceBusy)voiceButton.disabled=busy||!canWrite;attach.disabled=busy||voiceBusy||!canWrite;input.disabled=!canWrite;
   if(!canWrite)context.textContent='Read-only access';else if(busy)context.textContent='Understanding your message…';else if(state.metadata.editingId)context.textContent='Confirm the correction above';else if(state.drafts.some(d=>!Number(d.amount)))context.textContent='Waiting for amount';else if(state.drafts.length)context.textContent='Type who paid, or choose above';else context.textContent='Enter to send · Shift + Enter for a new line';
   input.placeholder=state.metadata.editingId?'Anything else to change?':state.drafts.some(d=>!Number(d.amount))?'How much was it?':state.drafts.length?'Who paid?':'Message Tara…';
   cancelAnimationFrame(scrollFrame);
   if(nearBottom){followLatest=true;scrollFrame=requestAnimationFrame(()=>{if(active)thread.scrollTop=thread.scrollHeight});newReply.hidden=true}else{thread.scrollTop=previous;newReply.hidden=false}
-  const receiptName=state.metadata.receiptName;attachment.hidden=!state.metadata.receiptId;if(!attachment.hidden){attachment.replaceChildren();const label=document.createElement('span');label.textContent=receiptName||'Receipt attached';attachment.append(label,actionButton('×',()=>{rawReceipt=null;delete state.metadata.receiptId;delete state.metadata.receiptName;delete state.metadata.reviewSharedReceipt;render();saveState()},'remove-attachment'))}
+  const receiptName=state.metadata.receiptName;
+  attachment.hidden=!state.metadata.receiptId&&!documentAttachment;
+  if(!attachment.hidden){
+   attachment.replaceChildren();
+   const label=document.createElement('span');
+   label.textContent=documentAttachment?.file.name||receiptName||'Receipt attached';
+   if(documentAttachment){
+    const status=document.createElement('small');
+    status.textContent=documentAttachment.status;
+    label.append(status);
+   }
+   const remove=document.createElement('button');
+   remove.className='remove-attachment';remove.type='button';remove.textContent='×';remove.setAttribute('aria-label','Remove attachment');remove.disabled=busy;
+   remove.onclick=()=>{
+    documentAttachment?.controller.abort();documentAttachment=null;rawReceipt=null;
+    delete state.metadata.receiptId;delete state.metadata.receiptName;delete state.metadata.reviewSharedReceipt;
+    render();saveState();
+   };
+   attachment.append(label,remove);
+  }
  }
  thread.onscroll=()=>{followLatest=thread.scrollHeight-thread.clientHeight-thread.scrollTop<100;if(followLatest)newReply.hidden=true};newReply.onclick=()=>{followLatest=true;thread.scrollTop=thread.scrollHeight;newReply.hidden=true};
- input.value=state.metadata.composer||'';input.oninput=()=>{input.style.height='auto';input.style.height=Math.min(124,Math.max(44,input.scrollHeight))+'px';state.metadata.composer=input.value;sendButton.disabled=busy||voiceBusy||!canWrite||(!input.value.trim()&&!state.metadata.receiptId);clearTimeout(timer);timer=setTimeout(saveState,500)};
+ input.value=state.metadata.composer||'';input.oninput=()=>{input.style.height='auto';input.style.height=Math.min(124,Math.max(44,input.scrollHeight))+'px';state.metadata.composer=input.value;sendButton.disabled=busy||voiceBusy||!canWrite||(!input.value.trim()&&!state.metadata.receiptId&&!documentAttachment);clearTimeout(timer);timer=setTimeout(saveState,500)};
  input.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();form.requestSubmit()}};
  function setBusy(value){busy=value;render()}
- function discard(text='Discarded. What would you like to add instead?'){state.drafts=[];state.metadata.batchKey=crypto.randomUUID();for(const key of ['activePrompt','editingId','payer','receiptId','receiptName','reviewSharedReceipt','moneyDraft'])delete state.metadata[key];for(const e of state.messages)if(['money_confirm','money_person'].includes(e.kind))e.resolved=true;message(typeof text==='string'?text:'Discarded. Nothing was saved.');input.focus()}
+ function discard(text='Discarded. What would you like to add instead?'){rawReceipt=null;state.drafts=[];state.metadata.batchKey=crypto.randomUUID();for(const key of ['activePrompt','editingId','payer','receiptId','receiptName','reviewSharedReceipt','moneyDraft','savedReview'])delete state.metadata[key];for(const e of state.messages)if(['money_confirm','money_person'].includes(e.kind))e.resolved=true;message(typeof text==='string'?text:'Discarded. Nothing was saved.');input.focus()}
  async function presentDraft(){
   state.metadata.activePrompt=null;
   const missing=state.drafts.find(d=>!Number(d.amount));
@@ -121,6 +147,47 @@ window.PaisaChat={async mount({api,base,key,space,people,user,form,composer,mone
  async function recordMoney(entry){if(entry.resolved)return;setBusy(true);lastRetry=()=>recordMoney(entry);try{const c=entry.command;await rpc('record_money_once',{target_entity:space.id,batch_key:c.batchKey,action:c.action,target_user:c.targetUser||null,amount_minor:Math.round(c.amount*100),note:c.note});entry.resolved=true;state.metadata.moneyDraft=null;window.pcRefreshNeeded=true;lastRetry=null;message('Recorded '+money(Math.round(c.amount*100))+'. The fund and advance balances are updated.');if(state.drafts.length)await presentDraft()}catch(e){message(e.message,'error')}finally{setBusy(false)}}
  function askUndo(){if(!state.metadata.lastSavedIds?.length){message('There isn’t a recent expense to undo.');return}const entry=message('Undo the last saved entry? It will stay in the audit history and be excluded from spending.','undo');state.metadata.activePrompt=entry.id;render();saveState()}
  async function undo(){setBusy(true);try{await rpc('undo_expense_batch',{expense_ids:state.metadata.lastSavedIds});window.pcRefreshNeeded=true;if(state.metadata.editingId){state.drafts=[];state.metadata.editingId=null;}state.metadata.lastSavedIds=[];state.metadata.activePrompt=null;message('Undone. Your spending and any fund balance have been updated.');}catch(e){message(e.message,'error')}finally{setBusy(false)}}
+ async function reviewSaved(text){
+  const remove=/^(?:(?:please|can you|could you)\s+)*(?:remove|delete|reverse|undo)\s+(.+)/i.exec(text);
+  const repeated=/^(.+?)\s+(?:(?:is|was|appears?)\s+)?(?:listed |added |recorded )?(?:twice|duplicated|a duplicate)\b/i.exec(text);
+  const keep=/^(?:keep\s+)?only\s+(.+?)\s+(?:single entr(?:y|ies)|once|for today(?:['’]?s)?|the rest|rest are)/i.exec(text);
+  const duplicateReport=/\bduplicate entr(?:y|ies)\b.*\b(?:added|saved|recorded)\b/i.test(text);
+  if(!remove&&!repeated&&!keep&&!duplicateReport&&!state.metadata.savedReview)return false;
+  const {asking,day:priorDay}=state.metadata.savedReview||{};
+  delete state.metadata.savedReview;
+  let target=(remove?.[1]||repeated?.[1]||keep?.[1]||(!duplicateReport&&asking?text:'')).trim();
+  target=target.replace(/^(?:the\s+)?(?:duplicate\s+(?:expense|entry)\s+(?:for\s+)?|duplicate\s+)/i,'')
+   .replace(/\s+(?:for\s+)?(?:today(?:['’]?s)?(?: date)?|yesterday|please)[.!]?$/i,'').replace(/[.!?]+$/,'').trim();
+  const date=new Date();
+  let day=null;
+  if(/\byesterday\b/i.test(text)){date.setDate(date.getDate()-1);day=date.toLocaleDateString('en-CA')}
+  else if(/\btoday(?:s|['’]s)?\b/i.test(text))day=date.toLocaleDateString('en-CA');
+  else day=priorDay||null;
+  if(!target||/^(?:duplicates?\b|(?:all |the )?duplicates?$|last (?:entry|expense)$|ask me\b)/i.test(target)){
+   state.metadata.savedReview={asking:true,day};
+   state.metadata.activePrompt=null;
+   message('Which saved expense should we review first? Tell me its name and, if you know it, the date.');
+   return true;
+  }
+  state.metadata.activePrompt=null;
+  setBusy(true);
+  try{
+   const rows=await api('/rest/v1/expenses?select=id,merchant,amount_minor,expense_date,status&entity_id=eq.'+space.id+
+    '&status=in.(approved,pending)&order=expense_date.desc,created_at.desc&limit=200'+(day?'&expense_date=eq.'+day:''),null,'GET');
+   if(!active||!isCurrentUser())return true;
+   const queries=keep?target.split(/\s+and\s+|,\s*/i):[target];
+   const choices=rows.filter(row=>queries.some(query=>expenseMatches(row.merchant,query))).slice(0,12).map(row=>({
+    id:row.id,label:row.merchant+' · '+money(row.amount_minor)+' · '+row.expense_date
+   }));
+   if(!choices.length){message('I couldn’t find an active saved expense matching “'+target+'”'+(day?' on '+day:' in recent activity')+'. Try its name as shown in Activity.');return true}
+   const missing=queries.filter(query=>!rows.some(row=>expenseMatches(row.merchant,query)));
+   delete state.metadata.savedReview;
+   const note=missing.length?' I found no active entry for '+missing.join(', ')+'.':'';
+   const prompt=message((admin?'Open a saved expense to review it. You can correct or reverse it from its details.':'Open a saved expense to review it. A space admin can correct or reverse it.')+note,'saved_review',{choices});
+   state.metadata.activePrompt=prompt.id;render();saveState();
+  }catch(error){message(error.message,'error')}finally{setBusy(false)}
+  return true;
+ }
  async function correctSaved(){if(!state.drafts[0])return;setBusy(true);lastRetry=correctSaved;try{const d=state.drafts[0];const id=await rpc('correct_expense_context',{expense_id:state.metadata.editingId,batch_key:state.metadata.batchKey,description:d.merchant,amount_minor:Math.round(Number(d.amount)*100),expense_date:d.date,category:d.category||'Other',payer_user:state.metadata.editingPayment?.userId||user.id,payment_source:state.metadata.editingPayment?.source||'member',details:expenseContext(d)});window.pcRefreshNeeded=true;state.metadata.lastSavedIds=[id];state.drafts=[];state.metadata.editingId=null;state.metadata.activePrompt=null;state.metadata.batchKey=crypto.randomUUID();lastRetry=null;message('Corrected. The original remains in history and your totals are updated.','saved',{expenseIds:[id]});}catch(e){message(e.message,'error')}finally{setBusy(false)}}
  async function saveExpenses(payer){
   if(!active||!isCurrentUser()||busy)return;setBusy(true);lastRetry=()=>saveExpenses(payer);state.metadata.payer=payer;
@@ -136,21 +203,37 @@ window.PaisaChat={async mount({api,base,key,space,people,user,form,composer,mone
  }
  function payerFromText(text){const normalized=text.trim().toLowerCase().replace(/[.!]$/,'');if(/^(shared funds?|from (?:the )?shared funds?|paid from (?:the )?shared funds?)$/.test(normalized))return{userId:user.id,source:'shared_fund'};let p;if(/^(me|i paid|i did|my money|paid by me)$/.test(normalized))p=person(user.id);else p=people.find(p=>[p.display_name.toLowerCase(),p.display_name.toLowerCase()+' paid','paid by '+p.display_name.toLowerCase()].includes(normalized));if(!p)return null;return{userId:p.user_id,source:Number(state.metadata.advances?.[p.user_id]||0)>0?'advance':'member'}}
  async function send(text=input.value){
-  text=String(text||'').trim();if(!active||busy||voiceBusy||!isCurrentUser()||(!text&&!state.metadata.receiptId))return;
+  text=String(text||'').trim();if(!active||busy||voiceBusy||!isCurrentUser()||(!text&&!state.metadata.receiptId&&!documentAttachment))return;
+  if(documentAttachment&&/^(?:cancel|discard|ignore|start over)[.!]?$/i.test(text)){
+   documentAttachment.controller.abort();documentAttachment=null;
+  }else if(documentAttachment){await readAttachedDocument(text);return}
   if(!canWrite){message('Your role is view-only. Ask an admin if you need to add expenses.');return}
   voiceStatus.textContent='';input.focus({preventScroll:true});input.value='';input.style.height='';state.metadata.composer='';userMessage(text||'Receipt attached');
   if(/^cancel$/i.test(text)&&state.metadata.moneyDraft){state.metadata.moneyDraft=null;for(const e of state.messages)if(['money_confirm','money_person'].includes(e.kind))e.resolved=true;message('Cancelled the money record. Your expense draft is unchanged.');if(state.drafts.length)await presentDraft();return}
-  if(/^(cancel|discard|start over)$/i.test(text)){discard();return}
+  if(/^(cancel|discard|ignore|start over)[.!]?$/i.test(text)){discard();return}
   if(/^(undo|undo last|undo last expense|undo that)$/i.test(text)){askUndo();return}
   if(/^(hi|hello|hey|thanks|thank you|okay|ok)[!.]?$/i.test(text)){message(state.drafts.length?'Your draft is still here. Tell me the missing detail, or say “discard”.':'You can add another expense, ask about spending, or attach a receipt.');return}
   if(moneyCommand(text))return;
+  if(!rawReceipt&&!state.metadata.receiptId){
+   const alreadyRecorded=/^(.+?)\s+(?:was |is )?already (?:added|recorded|saved)[.!]?$/i.exec(text);
+   if(alreadyRecorded&&state.drafts.some(d=>expenseMatches(d.merchant,alreadyRecorded[1]))){
+    state.drafts=state.drafts.filter(d=>!expenseMatches(d.merchant,alreadyRecorded[1]));
+    if(state.drafts.length)await presentDraft();else discard('I cleared that draft. What else did you spend?');
+    return;
+   }
+   if(await reviewSaved(text))return;
+  }
   if(state.drafts.length&&!state.drafts.some(d=>!Number(d.amount))&&!state.metadata.editingId){const payer=payerFromText(text);if(payer){await saveExpenses(payer);return}}
   setBusy(true);lastRetry=()=>send(text);
   try{
-   if(!state.drafts.length&&state.metadata.lastSavedIds?.length&&/^(actually|correct|change|update|it was|make (?:it|that))\b/i.test(text)){
-    if(state.metadata.lastSavedIds.length!==1){message('There are several expenses in that entry. Open the one you want to correct from Activity.');return}
-    const id=state.metadata.lastSavedIds[0];const rows=await api('/rest/v1/expenses?id=eq.'+id,null,'GET');const row=rows[0];if(!row)throw Error('That expense is no longer available.');if(!admin&&row.status!=='pending')throw Error('An admin needs to correct an approved expense. You can open it from Activity.');
-    state.metadata.editingId=id;state.metadata.editingPayment={userId:row.payer_user_id,source:row.payment_source};state.metadata.batchKey=crypto.randomUUID();state.drafts=[{merchant:row.merchant,amount:row.amount_minor/100,currency:row.currency,date:row.expense_date,category:row.category,merchantName:row.intake_suggestions?.merchant_name,subcategory:row.intake_suggestions?.subcategory,note:row.intake_suggestions?.note,receipt:row.intake_suggestions?.receipt,lineItems:row.intake_suggestions?.line_items||[]}];
+   const savedCorrection=state.metadata.editingId||(!state.drafts.length&&state.metadata.lastSavedIds?.length&&/^(actually|correct|change|update|it was|make (?:it|that))\b/i.test(text));
+   if(savedCorrection){
+    const ids=state.metadata.editingId?[state.metadata.editingId]:state.metadata.lastSavedIds;
+    if(ids.length>1){message('Open the expense from Activity to correct it.');return}
+    if(state.metadata.editingId)discard('You can correct this expense in its details.');
+    lastRetry=null;
+    await openExpense(ids[0]);
+    return;
    }
    let image=rawReceipt;
    if(state.metadata.receiptId&&!image&&!state.drafts.length){const assets=await api('/rest/v1/receipt_assets?id=eq.'+state.metadata.receiptId,null,'GET');if(assets[0]){const signed=await api('/storage/v1/object/sign/receipts/'+assets[0].storage_path,{expiresIn:60});const r=await fetch(base+'/storage/v1'+(signed.signedURL||signed.signedUrl));const blob=await r.blob();image=await receiptPayload(blob)}}
@@ -170,16 +253,113 @@ window.PaisaChat={async mount({api,base,key,space,people,user,form,composer,mone
  }
  composer.addEventListener('click',event=>{if(canWrite&&!event.target.closest('button,textarea'))input.focus()});
  form.onsubmit=e=>{e.preventDefault();send()};
- attach.onclick=()=>document.querySelector('#receipt-input').click();
- async function attachReceipt(file,{shared=false}={}){
-  if(!active||!isCurrentUser()||!canWrite||busy||voiceBusy)throw Error('Tara is busy or you cannot add expenses to this Space.');
+ const chooser=document.querySelector('#receipt-input');
+ attach.onclick=()=>chooser.click();
+ async function reviewImportedStatement(prepared){
+   const {importStatement}=await import('./statement-import.mjs');
+   const count=await importStatement(prepared.file,{
+    prepared,signal:receiptLifetime.signal,categories:window.PAISA_CATEGORIES||['Other'],people,user,money,
+    suggestCategories:async descriptions=>{
+     const suggestions=[];
+     for(let offset=0;offset<descriptions.length&&!receiptLifetime.signal.aborted;offset+=150){
+      const transactions=descriptions.slice(offset,offset+150).map((description,i)=>({i,description}));
+      const result=await api('/functions/v1/expense-intake',{entityId:space.id,document:{transactions}});
+      for(const suggestion of result.categories||[])suggestions.push({...suggestion,i:suggestion.i+offset});
+     }
+     return suggestions;
+    },
+    findExisting:async(start,end)=>{
+     const existing=[];
+     for(let offset=0;!receiptLifetime.signal.aborted;offset+=500){
+      const rows=await api('/rest/v1/expenses?select=merchant,amount_minor,expense_date&entity_id=eq.'+space.id+'&expense_date=gte.'+start+'&expense_date=lte.'+end+'&status=in.(approved,pending)&order=expense_date,id&limit=500&offset='+offset,null,'GET');
+      for(const row of rows)existing.push({merchant:row.merchant,date:row.expense_date,amountMinor:Number(row.amount_minor)});
+      if(rows.length<500)break;
+     }
+     return existing;
+    },
+    saveBatch:async(key,items)=>{
+     if(!active||!isCurrentUser())throw Error('This chat changed. Choose a Space again.');
+     const saved=await rpc('submit_with_receipt',{target_entity:space.id,batch_key:key,items,receipt_id:null});
+     window.pcRefreshNeeded=true;
+     return saved.length;
+    },
+   });
+   if(count&&active&&isCurrentUser())message('Imported '+count+' expense'+(count===1?'':'s')+'. Check Activity for their status.');
+ }
+ async function readAttachedDocument(text){
+  const current=documentAttachment;
+  setBusy(true);
+  try{
+   if(!current.prepared){
+    current.status='Opening document…';render();
+    if(current.image){
+     const {imageBase64,mimeType}=await receiptPayload(current.file);
+     current.prepared={kind:'receipt',input:[{number:1,jpeg:imageBase64,mime:mimeType}]};
+    }else{
+     const {prepareDocument}=await import('./attached-document.mjs');
+     current.prepared=await prepareDocument(current.file,current.controller.signal,(page,total)=>{
+      if(documentAttachment!==current)return;
+      current.status=`Reading page ${page} of ${total}…`;
+      const status=attachment.querySelector('small');if(status)status.textContent=current.status;
+     });
+    }
+   }
+   const prepared=current.prepared;
+   if(!prepared){current.status='Ready to send';return}
+   if(!active||!isCurrentUser())return;
+   current.status=prepared.kind==='statement'?'Preparing transaction review…':current.image?'Reading receipt with Gemini…':'Reading all pages with Gemini…';render();
+   if(prepared.kind==='statement'){
+    if(prepared.scanPages){
+     const scan=await api('/functions/v1/expense-intake',{entityId:space.id,document:{pages:prepared.scanPages,hint:'statement'}});
+     if(scan.kind!=='statement')throw Error('Could not read the scanned statement pages.');
+     await reviewImportedStatement({...prepared,scannedTransactions:scan.transactions||[]});
+    }else await reviewImportedStatement(prepared);
+   }
+   else{
+    if(state.drafts.length||state.metadata.moneyDraft||state.metadata.editingId)throw Error('Finish or discard the current draft before reading this document.');
+    const result=await api('/functions/v1/expense-intake',{entityId:space.id,document:{pages:prepared.input}});
+    if(!active||!isCurrentUser())return;
+    if(result.kind==='statement'){
+     if(current.image)throw Error('Attach the statement as a PDF, CSV or TSV to review its transactions.');
+     await reviewImportedStatement({...prepared,scannedTransactions:result.transactions});
+    }
+    else if(result.kind==='receipt'&&result.expenses?.length){
+     if(current.image){await attachReceipt(current.file,{fromPicker:true});rawReceipt=null;}
+     state.metadata.batchKey=crypto.randomUUID();
+     state.metadata.payer=null;
+     state.drafts=result.expenses.map(e=>({merchant:e.merchant,merchantName:e.merchantName,subcategory:e.subcategory,note:e.note,receipt:e.receipt,lineItems:e.lineItems||[],amount:e.amount,currency:e.currency,date:e.expenseDate,category:e.category,duplicateOf:e.duplicateOf,recurrence:e.recurrence}));
+     await presentDraft();
+    }else throw Error('No receipts or statement transactions were found. Check the document and try again.');
+   }
+   documentAttachment=null;
+  }catch(error){
+   if(active&&isCurrentUser()){
+    current.status='Couldn’t read this file. Tap Send to retry.';
+    message(error.message,'error');
+   }
+  }finally{setBusy(false)}
+ }
+ function stageAttachment(file){
+  const image=['image/png','image/jpeg','image/webp'].includes(file.type);
+  const supported=file.type==='application/pdf'||/\.(?:pdf|csv|tsv|tab)$/i.test(file.name);
+  if(!file.size||file.size>(image?5:20)*1024*1024||(!image&&!supported)){
+   message('Choose a PDF, CSV or TSV up to 20 MB, or a JPG, PNG or WebP up to 5 MB.','error');return;
+  }
+  if(state.metadata.receiptId){message('Remove the current receipt before adding a file.','error');return}
+  documentAttachment?.controller.abort();
+  documentAttachment={file,image,controller:new AbortController(),status:image?'Ready to send to Gemini':'Ready · Send shares receipt text or scan images with Gemini. Text-based statements share redacted details.'};
+  render();
+ }
+ async function attachReceipt(file,{shared=false,fromPicker=false}={}){
+  if(!active||!isCurrentUser()||!canWrite||(busy&&!fromPicker)||voiceBusy)throw Error('Tara is busy or you cannot add expenses to this Space.');
   if(shared&&(state.drafts.length||state.metadata.receiptId||state.metadata.moneyDraft||input.value.trim())){
    throw Error('This Space already has an unfinished draft. Cancel this picker and finish your draft, then share the photo again.');
   }
   if(!file.size||file.size>5*1024*1024||!['image/png','image/jpeg','image/webp'].includes(file.type)){
-   throw Error('Choose a JPG, PNG or WebP receipt smaller than 5 MB.');
+   throw Error('Choose a JPG, PNG or WebP up to 5 MB.');
   }
-  setBusy(true);
+  if(!fromPicker){documentAttachment?.controller.abort();documentAttachment=null;}
+  if(!fromPicker)setBusy(true);
   try{
    const image=await receiptPayload(file);
    if(!active||!isCurrentUser())throw Error('This chat changed. Choose a Space again.');
@@ -197,13 +377,11 @@ window.PaisaChat={async mount({api,base,key,space,people,user,form,composer,mone
    rawReceipt=image;
    if(shared)message('Receipt attached. Tap Send to read it, then review the expense before saving.');
    saveState();
-  }finally{setBusy(false)}
+  }finally{if(!fromPicker)setBusy(false)}
  }
- document.querySelector('#receipt-input').onchange=async event=>{
-  const file=event.target.files[0];
-  event.target.value='';
-  if(!file)return;
-  try{await attachReceipt(file)}catch(error){message(error.message,'error')}
+ chooser.onchange=event=>{
+  const file=event.target.files[0];event.target.value='';
+  if(file&&active&&isCurrentUser()&&canWrite&&!busy&&!voiceBusy)stageAttachment(file);
  };
  const voiceButton=document.createElement('button');voiceButton.type='button';voiceButton.className='composer-tool chat-voice';voiceButton.disabled=!canWrite;tools.append(voiceButton);
  const voiceStatus=document.createElement('p');voiceStatus.className='voice-status';composer.append(voiceStatus);
@@ -213,6 +391,6 @@ window.PaisaChat={async mount({api,base,key,space,people,user,form,composer,mone
  else if(state.messages.at(-1)?.role==='user'){const previous=state.messages.at(-1).text;lastRetry=()=>send(previous);state.messages.push({id:crypto.randomUUID(),kind:'error',role:'assistant',text:'Your last message wasn’t finished. You can retry it without starting over.'})}
  else if(state.messages.at(-1)?.kind==='error'){const previous=[...state.messages].reverse().find(m=>m.role==='user');if(previous)lastRetry=()=>send(previous.text)}
  render();
- return{attachReceipt,submit:()=>send(),submitText:text=>send(text),flush:saveState,reveal:()=>{followLatest=true;syncViewport();render()},destroy:()=>{active=false;clearTimeout(timer);cancelAnimationFrame(scrollFrame);cancelAnimationFrame(viewportFrame);viewport?.removeEventListener('resize',syncViewport);window.removeEventListener('resize',syncViewport);window.removeEventListener('paisa-back',nativeBack);voiceControl?.destroy()}};
+ return{attachReceipt,submit:()=>send(),submitText:text=>send(text),flush:saveState,reveal:()=>{followLatest=true;syncViewport();render()},destroy:()=>{active=false;documentAttachment?.controller.abort();receiptLifetime.abort();clearTimeout(timer);cancelAnimationFrame(scrollFrame);cancelAnimationFrame(viewportFrame);viewport?.removeEventListener('resize',syncViewport);window.removeEventListener('resize',syncViewport);window.removeEventListener('paisa-back',nativeBack);voiceControl?.destroy()}};
 }};
 })();
