@@ -87,7 +87,7 @@ Deno.serve(async (request) => {
   else for(const p of members){const aliases=[p.display_name];const first=p.display_name.split(' ')[0];if(members.filter((m:any)=>m.display_name.split(' ')[0].toLowerCase()===first.toLowerCase()).length===1)aliases.push(first);if(aliases.some((alias:string)=>new RegExp('^(?:paid by )?'+escape(alias)+'(?: paid| paid from (?:their |the )?advance)?\\.?$','i').test(input)||new RegExp('\\b'+escape(alias)+'\\s+(?:paid|spent)\\b','i').test(input))){payerUserId=p.user_id;break}}
   if(payerUserId&&/\badvance\b/i.test(input))paymentSource='advance';
   if(payerUserId&&/\b(?:own money|out of pocket)\b/i.test(input))paymentSource='member';
-  if(!body.imageBase64){
+  if(!body.imageBase64&&body.receiptText!==true){
    if(/^(?:what if|if i|suppose|imagine|estimate|predict)\b|^how much would .+\bif\b/i.test(input))return reply({expenses:[],kind:'help',reply:'I can report what’s in your ledger. What-if projections and forecasts are outside my current scope.'});
    if(/\b(?:biggest|highest|top|largest|most expensive)\b.*\b(?:individual|single|transaction|purchase)\b/i.test(input)){
     return reply({expenses:[],kind:'help',reply:'I can rank spending categories. For individual saved expenses, use Activity to review the transactions.'});
@@ -100,7 +100,7 @@ Deno.serve(async (request) => {
     return answer?reply(answer):reply({error:'Could not calculate spending analysis.'},500);
    }
   }
-  if(!body.imageBase64&&/^(?:how much|what(?:’s|'s|s| is)|show|total|check)\b/i.test(input)&&/\b(spent|spend|spending|balance|expenses|fund|budget)\b/i.test(input)){
+  if(!body.imageBase64&&body.receiptText!==true&&/^(?:how much|what(?:’s|'s|s| is)|show|total|check)\b/i.test(input)&&/\b(spent|spend|spending|balance|expenses|fund|budget)\b/i.test(input)){
    if(/balance|fund|budget/i.test(input)){const {data:snapshot}=await supabase.rpc('space_snapshot',{target_entity:body.entityId});return reply({expenses:[],reply:/budget/i.test(input)?snapshot?.budget?`You have ₹${(Number(snapshot.budget.amount_minor)-Number(snapshot.spent_minor))/100} remaining in your ${snapshot.budget.frequency} budget. Shared funds available: ₹${Number(snapshot.fund_balance_minor)/100}.`:'No budget is set for this period. You can set one from Home.':`Your shared fund has ₹${Number(snapshot?.fund_balance_minor||0)/100} available. This is separate from your spending budget.`})}
    const date=new Date(body.today+'T12:00:00Z');if(Number.isNaN(date.getTime()))return reply({error:'Invalid current date.'},400);let end=body.today,period='this month';
    if(/yesterday/i.test(input)){period='yesterday';date.setUTCDate(date.getUTCDate()-1);end=date.toISOString().slice(0,10)}
@@ -114,12 +114,12 @@ Deno.serve(async (request) => {
    const {data:total,error}=await supabase.rpc('expense_context_total',{target_entity:body.entityId,start_date:date.toISOString().slice(0,10),end_date:end,expense_category:category,payer_user:payer,context_query:context});if(error)return reply({error:'Could not read spending totals.'},500);
    return reply({expenses:[],reply:`${named?named.display_name+' spent':payer?'You spent':'Your space spent'} ${new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:2}).format(Number(total.amount_minor)/100)}${context?' on '+context:category?' on '+category.toLowerCase():''} ${period}, across ${total.count} approved expense${total.count===1?'':'s'}. Pending entries are excluded.`});
   }
-  if(!body.imageBase64&&(/^(?:(?:please|can you|could you)\s+)*(?:remove|delete|reverse|undo)\s+.+/i.test(input)
+  if(!body.imageBase64&&body.receiptText!==true&&(/^(?:(?:please|can you|could you)\s+)*(?:remove|delete|reverse|undo)\s+.+/i.test(input)
     || /\bduplicate entr(?:y|ies)\b.*\b(?:added|saved|recorded)\b|^.+?\s+(?:is|was|appears?)\s+(?:twice|duplicated|a duplicate)\b/i.test(input)
     || /^(?:keep\s+)?only\s+.+?\s+single entr(?:y|ies)\b/i.test(input))){
    return reply({expenses:[],reply:'Open the saved expense in Activity to review it. A space admin can correct or reverse it from its details.'});
   }
-  if(!body.imageBase64){
+  if(!body.imageBase64&&body.receiptText!==true){
    const asksForHelp=/^(?:help|what can you do|how does (?:this|tara|paisapulse) work)\b/i.test(input);
    const asksHowToRecord=/^how (?:do|can|should) i (?:add|log|record|upload|attach)\b/i.test(input);
    const asksHowToCorrect=/^how (?:do|can|should) i (?:fix|edit|change|remove|undo|correct|reverse)\b/i.test(input);

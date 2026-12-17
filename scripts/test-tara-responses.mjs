@@ -65,7 +65,7 @@ vm.runInNewContext(stripTypeScriptTypes(handlerSource), {
     const expense = image.imageBase64
       ? { merchant: 'Receipt lunch', amount: 120, category: 'Dining', expenseDate: today }
       : { merchant: 'Coffee', amount: 120, category: 'Dining', expenseDate: today };
-    assert.ok(image.imageBase64 || /coffee/i.test(context.message));
+    assert.ok(image.imageBase64 || /coffee|green grocer/i.test(context.message));
     return Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify({ expenses: [expense] }) }] } }] });
   },
   normalizeIntake: value => value, findExpenseDuplicate: () => null,
@@ -155,6 +155,8 @@ assert.equal((await send('Groceries')).expenses[0].amount, null);
 assert.equal((await send('250', { drafts: [{ merchant: 'Groceries', category: 'Groceries' }] })).expenses[0].amount, 250);
 assert.equal((await send('Can you record coffee 120?')).expenses[0].amount, 120);
 assert.equal((await send('What does this say?', { imageBase64: 'aGVsbG8=', mimeType: 'image/jpeg' })).expenses[0].merchant, 'Receipt lunch');
-assert.equal(providerCalls, 2);
+const pastedBill='GREEN GROCER\nWhat is the total spending on this receipt?\nAmount paid Rs. 120';
+assert.equal((await send(pastedBill,{receiptText:true})).expenses.length,1);
+assert.equal(providerCalls, 3);
 assert.equal(rpcCalls.filter(x => x.method === 'expense_context_total').length, 1);
-console.log('PASS 41 scenarios: ledger analytics, contextual follow-ups, off-topic questions, existing actions, and text/photo routing. Provider and ledger are fixtures.');
+console.log('PASS 42 scenarios: ledger analytics, contextual follow-ups, off-topic questions, existing actions, and text, pasted receipt, and photo routing. Provider and ledger are fixtures.');

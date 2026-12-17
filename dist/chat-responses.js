@@ -114,5 +114,79 @@
     return card;
   }
 
-  window.PaisaChatResponses = { renderInsight: render, renderSaved };
+  function renderPastedReceipt(text) {
+    const details = node('details', 'tara-pasted-receipt');
+    details.append(node('summary', '', 'Pasted receipt'), node('div', '', text));
+    return details;
+  }
+
+  function renderDraft({ drafts, money, dateLabel, receiptParts, receipt, duplicate, editing, openDetails, viewSaved }) {
+    const card = node('section', 'tara-review');
+    const heading = editing ? 'Review correction' : duplicate ? 'Possible duplicate' : receipt ? 'Review receipt' : 'Review expense';
+    card.append(node('h3', '', heading));
+
+    const total = drafts.reduce((sum, draft) => sum + Math.round(Number(draft.amount) * 100), 0);
+    if (drafts.length > 1) card.append(node('p', 'tara-review-count', drafts.length + ' expenses · ' + money(total) + ' total'));
+    if (duplicate) card.append(node('p', 'tara-review-warning', 'Marked entries match a saved expense.'));
+
+    drafts.forEach((draft, index) => {
+      const amount = Math.round(Number(draft.amount) * 100);
+      const parts = receiptParts(amount, draft.category, { line_items: draft.lineItems });
+      const block = node('div', 'tara-review-bill');
+      const label = node('div', 'tara-review-label');
+      label.append(node('strong', '', draft.merchant));
+      if (draft.merchantName && draft.merchantName.toLowerCase() !== draft.merchant.toLowerCase() && !draft.merchant.toLowerCase().includes(draft.merchantName.toLowerCase())) {
+        label.append(node('span', '', draft.merchantName));
+      }
+      const billHeading = node('div', 'tara-review-bill-heading');
+      billHeading.append(label, node('b', '', money(amount)));
+      const category = parts.length > 1 ? 'Mixed receipt' : draft.category;
+      block.append(billHeading, node('p', 'tara-review-meta', [dateLabel(draft.date), category].filter(Boolean).join(' · ')));
+      if (draft.duplicateOf && duplicate) {
+        const match = node('button', 'tara-review-match', 'View matching expense');
+        match.type = 'button';
+        match.onclick = () => viewSaved(draft.duplicateOf);
+        block.append(match);
+      }
+      const items = draft.lineItems || [];
+      const bill = draft.receipt || {};
+      const adjustments = [['subtotal', 'Subtotal'], ['discount', 'Discount'], ['tax', 'Tax'], ['roundOff', 'Rounding']]
+        .filter(([key]) => typeof bill[key] === 'number' && bill[key] !== 0 && Number.isFinite(bill[key]));
+      const hasMore = items.length || draft.note || bill.number || bill.paymentMethod || adjustments.length || parts.length > 1
+        || draft.subcategory && draft.subcategory.toLowerCase() !== (draft.category || '').toLowerCase();
+      if (hasMore) {
+        const details = node('details', 'tara-review-details');
+        details.open = openDetails.has(index);
+        details.ontoggle = () => { if (details.open) openDetails.add(index); else openDetails.delete(index); };
+        const summary = items.length ? 'Receipt details · ' + items.length + (items.length === 1 ? ' item' : ' items') : receipt ? 'Receipt details' : 'Expense details';
+        details.append(node('summary', '', summary));
+        if (items.length) {
+          const itemList = node('ul', 'tara-review-items');
+          for (const item of items) {
+            const row = node('li');
+            const description = item.quantity > 0 && item.quantity !== 1 ? item.name + ' × ' + item.quantity : item.name;
+            row.append(node('span', '', description));
+            if (typeof item.amount === 'number' && Number.isFinite(item.amount)) row.append(node('strong', '', money(Math.round(item.amount * 100))));
+            itemList.append(row);
+          }
+          details.append(itemList);
+        }
+        if (adjustments.length) {
+          const totals = node('dl', 'tara-review-adjustments');
+          for (const [key, label] of adjustments) totals.append(node('dt', '', label), node('dd', '', money(Math.round(bill[key] * 100))));
+          details.append(totals);
+        }
+        if (parts.length > 1) details.append(node('p', '', parts.map(part => part.category + ' ' + money(part.amount_minor)).join(' · ')));
+        if (draft.subcategory && draft.subcategory.toLowerCase() !== (draft.category || '').toLowerCase()) details.append(node('p', '', draft.subcategory));
+        if (bill.number) details.append(node('p', '', 'Receipt ' + bill.number));
+        if (bill.paymentMethod) details.append(node('p', '', 'Paid via ' + bill.paymentMethod));
+        if (draft.note) details.append(node('p', 'tara-review-note', draft.note));
+        block.append(details);
+      }
+      card.append(block);
+    });
+    return card;
+  }
+
+  window.PaisaChatResponses = { renderInsight: render, renderSaved, renderDraft, renderPastedReceipt };
 })();
