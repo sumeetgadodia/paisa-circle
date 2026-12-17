@@ -24,7 +24,7 @@ const rpc = async (method, params) => {
   rpcCalls.push({ method, params });
   if (method === 'claim_intake_slot') return { data: true };
   if (method === 'space_people') return { data: [{ user_id: 'member', display_name: 'Alex Rao' }] };
-  if (method === 'space_snapshot') return { data: { fund_balance_minor: 25000, budget:{frequency:'monthly',amount_minor:100000}, spent_minor:112345 } };
+  if (method === 'space_snapshot') return { data: { fund_balance_minor: 25000, budget:{frequency:'monthly',amount_minor:100000}, spent_minor:112345, pending_count:2 } };
   if (method === 'chat_transaction_review') {
     assert.equal(params.target_entity,'space');
     assert.deepEqual([params.start_date,params.end_date],['2026-12-01','2026-12-17']);
@@ -174,6 +174,8 @@ assert.equal((await send('What is 15% of ₹800?')).reply,'₹120');
 assert.equal((await send('Calculate ₹200 × 30')).reply,'₹6,000');
 assert.match((await send('Who paid for parking?')).reply,/clearer ledger question/);
 assert.equal((await send('Am I over budget?')).budget.remaining,-12345);
+assert.match((await send('What was my budget last month?')).reply,/current budget/);
+assert.match((await send('How many pending expenses?')).reply,/2 expenses are awaiting approval/);
 assert.equal((await send('Top 3 expenses this month')).transactions.scope.max_results,3);
 assert.equal((await send('Show recent transactions')).transactions.scope.order_by_amount,false);
 assert.equal((await send('What was my last expense?')).transactions.scope.max_results,1);
@@ -196,4 +198,4 @@ const pastedBill='GREEN GROCER\nWhat is the total spending on this receipt?\nAmo
 assert.equal((await send(pastedBill,{receiptText:true})).expenses.length,1);
 assert.equal(providerCalls, 3);
 assert.equal(rpcCalls.filter(x => x.method === 'expense_context_total').length, 1);
-console.log('PASS 57 scenarios: ledger analytics, contextual follow-ups, general answers, calculation, budgets, individual transactions, existing actions, and text, pasted receipt, and photo routing. Provider and ledger are fixtures.');
+console.log('PASS 59 scenarios: ledger analytics, contextual follow-ups, general answers, calculation, budgets, individual transactions, existing actions, and text, pasted receipt, and photo routing. Provider and ledger are fixtures.');

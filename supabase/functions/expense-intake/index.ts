@@ -105,14 +105,21 @@ Deno.serve(async (request) => {
     const replyText=data.length?title+'\n'+data.map(row=>row.merchant+' · '+currency.format(row.matched_minor/100)+' · '+row.expense_date).join('\n'):'No approved expenses matched this period.';
     return reply({expenses:[],transactions:{scope,rows:data},reply:replyText});
    }
-   if(/^(?:am i|are we|have i|have we|how much|what(?:[’']s|s| is)|show|check)\b/i.test(input)&&/\bbudget\b/i.test(input)&&/\b(?:my|our|this|space|remaining|left|over|under|used|current)\b|^(?:show|check)\s+(?:the\s+)?budget/i.test(input)){
+   if(/^(?:how many|are there|any|count|show)\b/i.test(input)&&/\b(?:pending|awaiting approval)\b/i.test(input)&&/\b(?:expenses?|transactions?)\b/i.test(input)){
+    const {data:snapshot,error}=await supabase.rpc('space_snapshot',{target_entity:body.entityId});
+    if(error||!snapshot)return reply({error:'Could not load pending expenses.'},500);
+    const count=Number(snapshot.pending_count||0);
+    return reply({expenses:[],reply:count===0?'No expenses are awaiting approval in this space.':`${count} expense${count===1?' is':'s are'} awaiting approval in this space.`});
+   }
+   if(/^(?:am i|are we|have i|have we|how much|what(?:[’']s|s| is| was)|show|check)\b/i.test(input)&&/\bbudget\b/i.test(input)&&/\b(?:my|our|this|space|remaining|left|over|under|used|current)\b|^(?:show|check)\s+(?:the\s+)?budget/i.test(input)){
+    if(/\b(?:yesterday|last (?:week|month|year)|previous (?:week|month|year)|\d{4}-\d{2}-\d{2})\b/i.test(input))return reply({expenses:[],kind:'help',reply:'I can check the current budget. To review an earlier period, ask for spending in that period.'});
     const {data:snapshot,error}=await supabase.rpc('space_snapshot',{target_entity:body.entityId});
     if(error||!snapshot)return reply({error:'Could not load the space budget.'},500);
     if(!snapshot.budget)return reply({expenses:[],kind:'help',reply:'This space has no budget set. A space admin can set one from Home.'});
     const limit=Number(snapshot.budget.amount_minor),spent=Number(snapshot.spent_minor),remaining=limit-spent;
     const currency=new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'});
     const replyText=remaining<0?'This space is '+currency.format(-remaining/100)+' over budget.':currency.format(remaining/100)+' remains in the space budget.';
-    return reply({expenses:[],budget:{limit,spent,remaining,frequency:snapshot.budget.frequency},reply:replyText});
+    return reply({expenses:[],budget:{limit,spent,remaining,frequency:snapshot.budget.frequency,start:snapshot.budget.month},reply:replyText});
    }
    const request=analyticsIntent(input,body.today,body.analysis);
    if(request?.clarification)return reply({expenses:[],reply:request.clarification});

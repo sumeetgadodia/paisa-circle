@@ -221,7 +221,9 @@
   function renderBudget({ budget, money }) {
     const card = node('section', 'tara-insight');
     const header = node('header', 'tara-insight-header');
-    header.append(node('h3', '', budget.frequency === 'weekly' ? 'Weekly budget' : 'Monthly budget'));
+    const title = { weekly: 'Weekly budget', monthly: 'Monthly budget', lifetime: 'Lifetime budget' };
+    header.append(node('h3', '', title[budget.frequency] || 'Space budget'));
+    if (budget.start && budget.frequency !== 'lifetime') header.append(node('p', '', 'Period starting ' + formatDate.format(new Date(budget.start + 'T12:00:00Z'))));
     card.append(header);
     const summary = node('div', 'tara-insight-summary');
     summary.append(node('span', '', budget.remaining < 0 ? 'Over budget' : 'Remaining'),
