@@ -46,6 +46,14 @@ function dateRange(query: string, today: string) {
   if (/\b(?:this month|month to date)\b/i.test(query)) return { start_date: month(today, 0), end_date: today };
   if (/\byesterday\b/i.test(query)) return { start_date: shift(today, -1), end_date: shift(today, -1) };
   if (/\btoday\b/i.test(query)) return { start_date: today, end_date: today };
+  const calendarMonth = query.match(/(?:^|\b(?:in|during|for)\s+)(January|February|March|April|May|June|July|August|September|October|November|December)(?:\s+(\d{4}))?(?:\b|$)/i);
+  if (calendarMonth) {
+    const names = ['january','february','march','april','may','june','july','august','september','october','november','december'];
+    const number = names.indexOf(calendarMonth[1].toLowerCase()) + 1;
+    const year = Number(calendarMonth[2] || today.slice(0,4)) - (!calendarMonth[2] && number > Number(today.slice(5,7)) ? 1 : 0);
+    const start = `${year}-${String(number).padStart(2,'0')}-01`;
+    return validDate(start) ? { start_date: start, end_date: shift(month(start,1),-1) } : { start_date: start, end_date: start };
+  }
   return null;
 }
 function validRange(range: { start_date: string; end_date: string }) {
@@ -152,4 +160,24 @@ export async function answerAnalytics(scope: Scope, read: (start: string, end: s
     : selected + ': ' + overview + ' across ' + days + ' and ' + data.expense_count + ' approved expense' + (data.expense_count === 1 ? '' : 's') + ' from ' + dates + '.'
       + (breakdown ? ' ' + breakdown + '.' : '') + comparisonText + filters;
   return { expenses: [], analysis: scope, insight: { ...data, scope, previous: previous ? { total_minor: previous.total_minor, daily_average_minor: previous.daily_average_minor, days: previous.days } : null }, reply };
+}
+
+export function transactionIntent(query: string, today: string) {
+  const [main, exclude] = query.split(/\b(?:exclud(?:e|ing)|exlud(?:e|ing)|without)\s+(.+)$/i);
+  const amountOrder = /\b(?:top|biggest|largest|highest|most expensive)\b/i.test(main);
+  const latestSingle = /\blast (?:saved )?(?:expense|purchase|transaction)\b/i.test(main);
+  const recent = latestSingle || /\b(?:list|show|latest|recent|last \d+)\b/i.test(main);
+  if ((!amountOrder && !recent) || !/\b(?:transactions?|purchases?|expenses?)\b/i.test(main)
+    || /\b(?:categories|by category|pending|unapproved|average)\b/i.test(main)) return null;
+  // Plain "show total expenses" belongs to the aggregate path.
+  if (!amountOrder && !latestSingle && !/\b(?:recent|latest|last \d+|individual|transactions?|purchases?|list)\b/i.test(main)) return null;
+  if (!/^(?:please\s+)?(?:what|which|show|list|give|find|top|biggest|largest|highest|latest|recent|last)\b/i.test(main)) return null;
+  const explicitLimit = main.match(/\b(?:top|last|latest|first|show|list)\s+(\d{1,2})\s+(?!days?\b|weeks?\b|months?\b)/i)?.[1];
+  const single = /\b(?:biggest|largest|highest|most expensive)\s+(?:(?:individual|single)\s+)?(?:expense|purchase|transaction)\b/i.test(main);
+  const range = dateRange(main, today) || { start_date: month(today, 0), end_date: today };
+  if (!validRange(range)) return { clarification: 'Use a valid date range with the earlier date first.' };
+  return { query: {
+    ...range, expense_categories: categoryTerms(main), excluded_queries: listTerms(exclude?.replace(/[?.!]+$/, '')),
+    order_by_amount: amountOrder, max_results: explicitLimit ? Math.max(1, Math.min(Number(explicitLimit), 10)) : single || latestSingle ? 1 : 5,
+  } };
 }

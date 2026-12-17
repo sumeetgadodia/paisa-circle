@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { stripTypeScriptTypes } from 'node:module';
 import vm from 'node:vm';
-import { analyticsIntent, answerAnalytics } from '../supabase/functions/expense-intake/analytics.ts';
+import { analyticsIntent, answerAnalytics, transactionIntent } from '../supabase/functions/expense-intake/analytics.ts';
+
+import { answerUtility, appHelp, isGeneralQuestion, isLedgerQuestion } from '../supabase/functions/expense-intake/questions.ts';
 
 const today = '2026-12-17';
 const rows = [
@@ -22,7 +24,12 @@ const rpc = async (method, params) => {
   rpcCalls.push({ method, params });
   if (method === 'claim_intake_slot') return { data: true };
   if (method === 'space_people') return { data: [{ user_id: 'member', display_name: 'Alex Rao' }] };
-  if (method === 'space_snapshot') return { data: { fund_balance_minor: 25000 } };
+  if (method === 'space_snapshot') return { data: { fund_balance_minor: 25000, budget:{frequency:'monthly',amount_minor:100000}, spent_minor:112345 } };
+  if (method === 'chat_transaction_review') {
+    assert.equal(params.target_entity,'space');
+    assert.deepEqual([params.start_date,params.end_date],['2026-12-01','2026-12-17']);
+    return {data:[{id:'sample',merchant:'Office party',category:'Dining',expense_date:'2026-12-08',amount_minor:120000,matched_minor:120000}]};
+  }
   if (method === 'expense_context_total') return { data: { amount_minor: 11250, count: 1 } };
   assert.equal(method, 'spending_analysis');
   const { start_date, end_date, expense_categories, excluded_queries } = params;
@@ -42,6 +49,8 @@ const rpc = async (method, params) => {
 const handlerSource = (await readFile(new URL('../supabase/functions/expense-intake/index.ts', import.meta.url), 'utf8')).replace(/^import .*$/gm, '');
 let handler;
 let providerCalls = 0;
+let generalCalls = 0;
+let generalEnabled = true;
 const query = {
   select() { return this; }, eq() { return this; }, order() { return this; },
   async limit() { return { data: [] }; },
@@ -49,13 +58,18 @@ const query = {
   async maybeSingle() { return { data: null }; },
 };
 vm.runInNewContext(stripTypeScriptTypes(handlerSource), {
-  Deno: { serve(fn) { handler = fn; }, env: { get: name => name === 'GEMINI_API_KEY' ? 'synthetic' : '' } },
+  Deno: { serve(fn) { handler = fn; }, env: { get: name => name === 'GEMINI_API_KEY' ? 'synthetic' : name === 'PAISA_GENERAL_ANSWERS' && !generalEnabled ? 'off' : '' } },
   Response, Intl,
   console: { info() {}, error() {}, warn() {} },
   allowedAppOrigin: () => 'http://localhost:3002',
   readTextBounded: request => request.text(),
   createClient: () => ({ auth: { getUser: async () => ({ data: { user: { id: 'owner' } } }) }, from: () => query, rpc }),
-  analyticsIntent, answerAnalytics,
+  analyticsIntent, answerAnalytics, transactionIntent, answerUtility, appHelp, isGeneralQuestion, isLedgerQuestion,
+  answerGeneralQuestion: async question => {
+    generalCalls++;
+    if (question === 'Tell me a slow joke') return {answer:null};
+    return {answer:/capital of France/i.test(question)?'Paris.':'Here is a general response.'};
+  },
   categories: ['Dining', 'Travel', 'Groceries', 'Shopping', 'Bills'],
   withBreakdown: value => value,
   intakeUserContext: value => value, intakeParts: (context, image) => ({ context, image }), intakeModelRequest: (_prompt, parts) => parts,
@@ -82,6 +96,7 @@ const week = { start: '2026-12-14', end: '2026-12-17', total: 91250, metric: 'to
 const month = { start: '2026-12-01', end: '2026-12-17', total: 524250, metric: 'total' };
 const cases = [
   ['Spending summary this month', month],
+  ['Spending summary in November 2026', {start:'2026-11-01',end:'2026-11-30',total:0,metric:'total'}],
   ['How much was spent this week?', week],
   ['Show total expenses today', { start: today, end: today, total: 0, metric: 'total' }],
   ['What was total spending yesterday?', { start: '2026-12-16', end: '2026-12-16', total: 11250, metric: 'total' }],
@@ -129,14 +144,14 @@ const excluded = await send('Exclude office party', { analysis: (await send('Spe
 assert.equal((await send('Include office party', { analysis: excluded.analysis })).insight.total_minor, month.total);
 
 const guarded = [
-  ['What is the capital of France?', /expenses and spending/i],
-  ['Write me a story about a chef', /expenses and spending/i],
-  ['Can you predict inflation?', /expenses and spending/i],
-  ['How much would I spend if I bought 100 coffees?', /outside my current scope/i],
-  ['What if I spend ₹200 per day?', /outside my current scope/i],
-  ['Compare the weather today vs last week?', /expenses and spending/i],
-  ['What was the biggest individual transaction?', /individual saved expenses/i],
-  ['How do I add a receipt?', /attach a receipt/i],
+  ['What is the capital of France?', /Paris/i],
+  ['Write me a story about a chef', /general response/i],
+  ['Can you predict inflation?', /general response/i],
+  ['How much would I spend if I bought 100 coffees?', /scenario with amounts/i],
+  ['What if I spend ₹200 per day?', /scenario with amounts/i],
+  ['Compare the weather today vs last week?', /general response/i],
+  ['What was the biggest individual transaction?', /Office party/i],
+  ['How do I add a receipt?', /paste a receipt/i],
   ['How can I correct an amount?', /saved entry/i],
   ['What can you do?', /record expenses/i],
   ['Remove duplicate ask me one by one', /saved expense in Activity/],
@@ -150,6 +165,28 @@ for (const [message, pattern] of guarded) {
   assert.deepEqual(result.expenses, [], message);
   assert.match(result.reply, pattern, message);
 }
+assert.equal((await send('What is a budget?')).kind,'answer');
+assert.equal((await send('Explain compound interest')).kind,'answer');
+assert.match((await send('How do I change my budget?')).reply,/Edit budget/);
+assert.match((await send('How can I invite someone?')).reply,/Open People/);
+assert.equal((await send('Split ₹1,200 between 4 people')).reply,'₹300 per person before any rounding adjustments.');
+assert.equal((await send('What is 15% of ₹800?')).reply,'₹120');
+assert.equal((await send('Calculate ₹200 × 30')).reply,'₹6,000');
+assert.match((await send('Who paid for parking?')).reply,/clearer ledger question/);
+assert.equal((await send('Am I over budget?')).budget.remaining,-12345);
+assert.equal((await send('Top 3 expenses this month')).transactions.scope.max_results,3);
+assert.equal((await send('Show recent transactions')).transactions.scope.order_by_amount,false);
+assert.equal((await send('What was my last expense?')).transactions.scope.max_results,1);
+assert.equal(generalCalls,6);
+const unavailable=await handler(new Request('http://localhost:3002',{
+ method:'POST',body:JSON.stringify({entityId:'space',today,message:'Tell me a slow joke'}),
+}));
+assert.equal(unavailable.status,502);
+assert.match((await unavailable.json()).error,/try again/i);
+generalEnabled=false;
+assert.match((await send('What is the capital of France?')).reply,/General answers are unavailable/);
+assert.equal(generalCalls,7);
+generalEnabled=true;
 assert.equal(providerCalls, 0);
 assert.equal((await send('Groceries')).expenses[0].amount, null);
 assert.equal((await send('250', { drafts: [{ merchant: 'Groceries', category: 'Groceries' }] })).expenses[0].amount, 250);
@@ -159,4 +196,4 @@ const pastedBill='GREEN GROCER\nWhat is the total spending on this receipt?\nAmo
 assert.equal((await send(pastedBill,{receiptText:true})).expenses.length,1);
 assert.equal(providerCalls, 3);
 assert.equal(rpcCalls.filter(x => x.method === 'expense_context_total').length, 1);
-console.log('PASS 42 scenarios: ledger analytics, contextual follow-ups, off-topic questions, existing actions, and text, pasted receipt, and photo routing. Provider and ledger are fixtures.');
+console.log('PASS 57 scenarios: ledger analytics, contextual follow-ups, general answers, calculation, budgets, individual transactions, existing actions, and text, pasted receipt, and photo routing. Provider and ledger are fixtures.');

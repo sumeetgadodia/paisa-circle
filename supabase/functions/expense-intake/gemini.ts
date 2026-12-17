@@ -1,7 +1,7 @@
 // A bounded fallback and one brief retry for transient provider failures.
-export async function generateContent(payload:unknown,timeoutMs=18000,primaryTimeoutMs=5000):Promise<Response>{
- const primary=Deno.env.get('GEMINI_MODEL')||'gemini-3.1-flash-lite';
- const fallback=Deno.env.get('GEMINI_FALLBACK_MODEL')||'gemini-3.5-flash-lite';
+export async function generateContent(payload:unknown,timeoutMs=18000,primaryTimeoutMs=5000,modelOverride?:string):Promise<Response>{
+ const primary=modelOverride||Deno.env.get('GEMINI_MODEL')||'gemini-3.1-flash-lite';
+ const fallback=modelOverride?'none':Deno.env.get('GEMINI_FALLBACK_MODEL')||'gemini-3.5-flash-lite';
  const models=[primary,...(fallback!==primary&&fallback!=='none'?[fallback,fallback]:[])];
  const deadline=Date.now()+timeoutMs;
  let last:Response|undefined;

@@ -148,3 +148,10 @@
 .review-other-payers .conversation-choices { margin-top: 2px; }
 .tara-pasted-receipt summary { font-weight: 600; }
 .tara-pasted-receipt > div { margin-top: 4px; max-height: 220px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.tara-transactions { list-style: none; padding: 0; margin: 11px 0 0; }
+.tara-transactions li { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; border-top: 1px solid #eeeaf3; padding: 7px 0; }
+.tara-transactions button { border: 0; background: transparent; padding: 2px 0; font: inherit; color: #4a366f; text-align: left; text-decoration: underline; cursor: pointer; overflow-wrap: anywhere; }
+.tara-transactions span { display: block; color: #5b5369; font-size: 11px; }
+.tara-transaction-amount { text-align: right; flex-shrink: 0; }
+.tara-budget-progress { display: block; margin-top: 10px; width: 100%; height: 8px; accent-color: #7861aa; }

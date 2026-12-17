@@ -5,7 +5,8 @@ import { readTextBounded } from '../_shared/bounded-body.mjs';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { generateContent } from './gemini.ts'
 import { buildDocumentRequest, documentResult, readDocumentResponse } from './document.ts'
-import { analyticsIntent, answerAnalytics } from './analytics.ts';
+import { answerGeneralQuestion, answerUtility, appHelp, isGeneralQuestion, isLedgerQuestion } from './questions.ts';
+import { analyticsIntent, answerAnalytics, transactionIntent } from './analytics.ts';
 import { categories,selectIntakePrompt } from './prompt.ts'
 import { withBreakdown,intakeParts, findExpenseDuplicate, intakeUserContext,normalizeIntake,intakeModelRequest } from './core.ts'
 
@@ -88,9 +89,30 @@ Deno.serve(async (request) => {
   if(payerUserId&&/\badvance\b/i.test(input))paymentSource='advance';
   if(payerUserId&&/\b(?:own money|out of pocket)\b/i.test(input))paymentSource='member';
   if(!body.imageBase64&&body.receiptText!==true){
-   if(/^(?:what if|if i|suppose|imagine|estimate|predict)\b|^how much would .+\bif\b/i.test(input))return reply({expenses:[],kind:'help',reply:'I can report what’s in your ledger. What-if projections and forecasts are outside my current scope.'});
-   if(/\b(?:biggest|highest|top|largest|most expensive)\b.*\b(?:individual|single|transaction|purchase)\b/i.test(input)){
-    return reply({expenses:[],kind:'help',reply:'I can rank spending categories. For individual saved expenses, use Activity to review the transactions.'});
+   const utility=answerUtility(input);
+   if(utility)return reply({expenses:[],kind:'answer',reply:utility});
+   const help=appHelp(input);
+   if(help)return reply({expenses:[],kind:'help',reply:help});
+   if(/^(?:what if|if i|suppose|imagine|estimate|predict)\b|^how much would .+\bif\b/i.test(input))return reply({expenses:[],kind:'help',reply:'I can calculate a scenario with amounts you give me. Try “₹200 × 30”. To check what actually happened, ask for a spending period.'});
+   const transactions=transactionIntent(input,body.today);
+   if(transactions?.clarification)return reply({expenses:[],reply:transactions.clarification});
+   if(transactions?.query){
+    const scope=transactions.query;
+    const {data,error}=await supabase.rpc('chat_transaction_review',{target_entity:body.entityId,...scope,expense_categories:scope.expense_categories.length?scope.expense_categories:null});
+    if(error||!Array.isArray(data))return reply({error:'Could not load saved transactions.'},500);
+    const currency=new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'});
+    const title=scope.order_by_amount?'Largest expenses':'Recent expenses';
+    const replyText=data.length?title+'\n'+data.map(row=>row.merchant+' · '+currency.format(row.matched_minor/100)+' · '+row.expense_date).join('\n'):'No approved expenses matched this period.';
+    return reply({expenses:[],transactions:{scope,rows:data},reply:replyText});
+   }
+   if(/^(?:am i|are we|have i|have we|how much|what(?:[’']s|s| is)|show|check)\b/i.test(input)&&/\bbudget\b/i.test(input)&&/\b(?:my|our|this|space|remaining|left|over|under|used|current)\b|^(?:show|check)\s+(?:the\s+)?budget/i.test(input)){
+    const {data:snapshot,error}=await supabase.rpc('space_snapshot',{target_entity:body.entityId});
+    if(error||!snapshot)return reply({error:'Could not load the space budget.'},500);
+    if(!snapshot.budget)return reply({expenses:[],kind:'help',reply:'This space has no budget set. A space admin can set one from Home.'});
+    const limit=Number(snapshot.budget.amount_minor),spent=Number(snapshot.spent_minor),remaining=limit-spent;
+    const currency=new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'});
+    const replyText=remaining<0?'This space is '+currency.format(-remaining/100)+' over budget.':currency.format(remaining/100)+' remains in the space budget.';
+    return reply({expenses:[],budget:{limit,spent,remaining,frequency:snapshot.budget.frequency},reply:replyText});
    }
    const request=analyticsIntent(input,body.today,body.analysis);
    if(request?.clarification)return reply({expenses:[],reply:request.clarification});
@@ -100,8 +122,14 @@ Deno.serve(async (request) => {
     return answer?reply(answer):reply({error:'Could not calculate spending analysis.'},500);
    }
   }
-  if(!body.imageBase64&&body.receiptText!==true&&/^(?:how much|what(?:’s|'s|s| is)|show|total|check)\b/i.test(input)&&/\b(spent|spend|spending|balance|expenses|fund|budget)\b/i.test(input)){
-   if(/balance|fund|budget/i.test(input)){const {data:snapshot}=await supabase.rpc('space_snapshot',{target_entity:body.entityId});return reply({expenses:[],reply:/budget/i.test(input)?snapshot?.budget?`You have ₹${(Number(snapshot.budget.amount_minor)-Number(snapshot.spent_minor))/100} remaining in your ${snapshot.budget.frequency} budget. Shared funds available: ₹${Number(snapshot.fund_balance_minor)/100}.`:'No budget is set for this period. You can set one from Home.':`Your shared fund has ₹${Number(snapshot?.fund_balance_minor||0)/100} available. This is separate from your spending budget.`})}
+  if(!body.imageBase64&&body.receiptText!==true&&/^(?:how much|what(?:’s|'s|s| is)|show|total|check)\b/i.test(input)&&/\b(spent|spend|spending|balance|expenses|fund)\b/i.test(input)&&!/\bshould (?:i|we)\b/i.test(input)){
+   if(/\b(?:shared funds?|fund balance)\b/i.test(input)){
+    const {data:snapshot,error}=await supabase.rpc('space_snapshot',{target_entity:body.entityId});
+    if(error||!snapshot)return reply({error:'Could not load shared funds.'},500);
+    const currency=new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:2});
+    return reply({expenses:[],reply:`Your shared fund has ${currency.format(Number(snapshot.fund_balance_minor||0)/100)} available.`});
+   }
+   if(/\bbalance\b/i.test(input)&&!/\b(?:spent|spend|spending|expenses)\b/i.test(input))return reply({expenses:[],kind:'help',reply:'Which balance do you mean? Ask for the shared fund balance or the amount remaining in the space budget.'});
    const date=new Date(body.today+'T12:00:00Z');if(Number.isNaN(date.getTime()))return reply({error:'Invalid current date.'},400);let end=body.today,period='this month';
    if(/yesterday/i.test(input)){period='yesterday';date.setUTCDate(date.getUTCDate()-1);end=date.toISOString().slice(0,10)}
    else if(/last month/i.test(input)){period='last month';date.setUTCDate(1);date.setUTCDate(0);end=date.toISOString().slice(0,10);date.setUTCDate(1)}
@@ -120,14 +148,15 @@ Deno.serve(async (request) => {
    return reply({expenses:[],reply:'Open the saved expense in Activity to review it. A space admin can correct or reverse it from its details.'});
   }
   if(!body.imageBase64&&body.receiptText!==true){
-   const asksForHelp=/^(?:help|what can you do|how does (?:this|tara|paisapulse) work)\b/i.test(input);
-   const asksHowToRecord=/^how (?:do|can|should) i (?:add|log|record|upload|attach)\b/i.test(input);
-   const asksHowToCorrect=/^how (?:do|can|should) i (?:fix|edit|change|remove|undo|correct|reverse)\b/i.test(input);
-   const asksOutsideIntake=/^(?:who|what|why|where|when|how|which|is|are|can|could|would|should|tell me|explain|write|solve|calculate|give me|translate)\b/i.test(input)||/\?\s*$/.test(input);
    const asksToRecord=/^(?:(?:can|could|would|will) you |please )?(?:add|log|record|save)\b/i.test(input);
-   if(asksHowToRecord)return reply({expenses:[],reply:'Type what you spent and the amount, or attach a receipt using the paperclip. Tara will extract the details, and you can review them in chat.'});
-   if(asksHowToCorrect)return reply({expenses:[],reply:'Open the saved entry in Activity to review its details. A space admin can correct or reverse it. You can also ask Tara to review a named duplicate.'});
-   if(asksForHelp||asksOutsideIntake&&!asksToRecord)return reply({expenses:[],kind:'help',reply:asksForHelp?'I can record expenses, review saved entries, and answer questions about this space’s spending.':'I can help with expenses and spending in this space. Try a question about your ledger or ask how to record or correct an expense.'});
+   if(isGeneralQuestion(input)&&!asksToRecord){
+    if(isLedgerQuestion(input))return reply({expenses:[],kind:'help',reply:'I need a clearer ledger question. Try “spending this week”, “top 5 expenses this month”, or “how much did I spend on groceries?”'});
+    if(Deno.env.get('PAISA_GENERAL_ANSWERS')==='off'||!Deno.env.get('GEMINI_API_KEY'))return reply({expenses:[],kind:'help',reply:'General answers are unavailable. I can still answer questions about your expenses and spending.'});
+    const response=await answerGeneralQuestion(input);
+    return response.answer?reply({expenses:[],kind:'answer',reply:response.answer})
+     :reply({error:'I couldn’t answer that question just now. Please try again.'},502);
+   }
+
   }
   const common:Record<string,[string,string]>={groceries:['Groceries','Groceries'],grocery:['Groceries','Groceries'],'internet bill':['Internet bill','Bills'],taxi:['Taxi','Travel']};
   let simple:any[]|null=null;

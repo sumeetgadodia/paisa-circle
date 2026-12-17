@@ -188,5 +188,52 @@
     return card;
   }
 
-  window.PaisaChatResponses = { renderInsight: render, renderSaved, renderDraft, renderPastedReceipt };
+  function renderTransactions({ transactions, money, openExpense }) {
+    const { scope, rows } = transactions;
+    const card = node('section', 'tara-insight');
+    const header = node('header', 'tara-insight-header');
+    header.append(node('h3', '', scope.order_by_amount ? 'Largest expenses' : 'Recent expenses'),
+      node('p', '', range(scope.start_date, scope.end_date)));
+    card.append(header);
+    if (!rows.length) card.append(node('p', 'tara-insight-empty', 'No approved expenses matched.'));
+    else {
+      const list = node('ul', 'tara-transactions');
+      for (const row of rows) {
+        const item = node('li');
+        const button = node('button', '', row.merchant);
+        button.type = 'button';
+        button.onclick = () => openExpense(row.id);
+        const title = node('div');
+        title.append(button, node('span', '', row.category + ' · ' + formatDate.format(new Date(row.expense_date + 'T12:00:00Z'))));
+        const amount = node('div', 'tara-transaction-amount');
+        amount.append(node('strong', '', money(row.matched_minor)));
+        if (row.amount_minor !== row.matched_minor) amount.append(node('span', '', money(row.amount_minor) + ' receipt'));
+        item.append(title, amount);
+        list.append(item);
+      }
+      card.append(list);
+    }
+    const filters = [...scope.expense_categories, ...scope.excluded_queries.map(term => 'Excluded: ' + term)];
+    if (filters.length) card.append(node('p', 'tara-insight-meta', filters.join(' · ')));
+    return card;
+  }
+
+  function renderBudget({ budget, money }) {
+    const card = node('section', 'tara-insight');
+    const header = node('header', 'tara-insight-header');
+    header.append(node('h3', '', budget.frequency === 'weekly' ? 'Weekly budget' : 'Monthly budget'));
+    card.append(header);
+    const summary = node('div', 'tara-insight-summary');
+    summary.append(node('span', '', budget.remaining < 0 ? 'Over budget' : 'Remaining'),
+      node('strong', '', money(Math.abs(budget.remaining))));
+    card.append(summary, node('p', 'tara-insight-meta', money(budget.spent) + ' approved spending · ' + money(budget.limit) + ' budget'));
+    const progress = node('progress', 'tara-budget-progress');
+    progress.max = Math.max(1, budget.limit);
+    progress.value = Math.min(progress.max, Math.max(0, budget.spent));
+    progress.setAttribute('aria-label', 'Budget used');
+    card.append(progress);
+    return card;
+  }
+
+  window.PaisaChatResponses = { renderInsight: render, renderSaved, renderDraft, renderPastedReceipt, renderTransactions, renderBudget };
 })();

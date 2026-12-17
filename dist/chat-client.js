@@ -2,7 +2,7 @@
 const clone=value=>JSON.parse(JSON.stringify(value));
 const expenseWords=value=>value.toLowerCase().normalize('NFKC').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
 const expenseMatches=(merchant,query)=>(' '+expenseWords(merchant)+' ').includes(' '+expenseWords(query)+' ');
-const isReceiptText=text=>/\d/.test(text)&&(text.split(/\r?\n/).filter(line=>line.trim()).length>=3
+const isReceiptText=text=>/\d/.test(text)&&!/^(?:who|what|why|where|when|how|which|explain|translate|tell me|summari[sz]e)\b/i.test(text)&&(text.split(/\r?\n/).filter(line=>line.trim()).length>=3
  || !/\?\s*$/.test(text)&&/\b(?:invoice|receipt|bill total|amount paid|grand total|upi|transaction id)\b/i.test(text));
 const draftHasReceipt=d=>d.lineItems?.length>1 || !!d.receipt&&Object.values(d.receipt).some(value=>value!==null&&value!==undefined&&value!=='');
 const expenseContext=d=>({merchant_name:d.merchantName||null,subcategory:d.subcategory||null,note:d.note||null,receipt:d.receipt||null,line_items:d.lineItems||[]});
@@ -73,6 +73,10 @@ window.PaisaChat={async mount({api,base,key,space,people,user,form,composer,mone
      showBreakdown:latest&&entry.insight.scope.metric!=='ranking'?()=>send('Show the breakdown'):null,
      showDaily:latest&&entry.insight.scope.metric!=='average'?()=>send('Just the average'):null,
     }));
+   }else if(entry.kind==='insight'&&entry.transactions&&window.PaisaChatResponses){
+    row.append(window.PaisaChatResponses.renderTransactions({transactions:entry.transactions,money,openExpense}));
+   }else if(entry.kind==='insight'&&entry.budget&&window.PaisaChatResponses){
+    row.append(window.PaisaChatResponses.renderBudget({budget:entry.budget,money}));
    }else if(['draft','duplicate'].includes(entry.kind)&&entry.id===state.metadata.activePrompt&&state.drafts.length&&window.PaisaChatResponses){
     row.classList.add('message-expense-review');
     row.append(window.PaisaChatResponses.renderDraft({
@@ -302,6 +306,8 @@ window.PaisaChat={async mount({api,base,key,space,people,user,form,composer,mone
    if(!active||!isCurrentUser())return;
    if(result.analysis)state.metadata.analysis=result.analysis;
    if(result.insight){message(result.reply,'insight',{insight:result.insight});lastRetry=null;return}
+   if(result.transactions||result.budget){message(result.reply,'insight',result.transactions?{transactions:result.transactions}:{budget:result.budget});lastRetry=null;return}
+   if(result.kind==='answer'){delete state.metadata.analysis;message(result.reply);lastRetry=null;return}
    if(result.kind==='help'){message(result.reply,'help');lastRetry=null;return}
    if(result.reply&&!result.expenses?.length){message(result.reply);saveState();lastRetry=null;return}
    if(!result.expenses?.length){message(result.nextQuestion||'What did you spend on? You can start with “groceries” or attach a receipt.');lastRetry=null;return}
