@@ -3,7 +3,7 @@
   "private": true,
   "scripts": {
     "dev": "python3 -m http.server 3002 --directory dist",
-    "build": "node scripts/build-styles.mjs && node scripts/write-runtime-config.mjs && node --check dist/account.js && node --check dist/workflows.js && node --check dist/chat-client.js && node --check dist/voice-input.js && node --check dist/phone-input.js && node --check dist/receipt-pdf.mjs && node --check dist/attached-document.mjs && node --check dist/document-kind.mjs && node --check dist/statement-data.mjs && node --check dist/statement-import.mjs && node scripts/copy-pdf-assets.mjs && node scripts/check-client-secrets.mjs",
+    "build": "node scripts/build-styles.mjs && node scripts/write-runtime-config.mjs && node --check dist/account.js && node --check dist/workflows.js && node --check dist/chat-client.js && node --check dist/chat-responses.js && node --check dist/voice-input.js && node --check dist/phone-input.js && node --check dist/receipt-pdf.mjs && node --check dist/attached-document.mjs && node --check dist/document-kind.mjs && node --check dist/statement-data.mjs && node --check dist/statement-import.mjs && node scripts/copy-pdf-assets.mjs && node scripts/check-client-secrets.mjs",
     "test": "node scripts/test-household.mjs",
     "test:intake": "python3 scripts/make-receipt-fixture.py && node scripts/test-intake.mjs",
     "test:inputs": "python3 scripts/make-receipt-fixture.py && node scripts/test-intake-inputs.mjs",
@@ -11,7 +11,8 @@
     "api:dev": "supabase functions serve --env-file .env",
     "db:migrate": "supabase migration up --local",
     "db:lint": "supabase db lint",
-    "backup:local": "bash scripts/backup-local.sh"
+    "backup:local": "bash scripts/backup-local.sh",
+    "test:tara": "node scripts/test-tara-responses.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^9.1.0",

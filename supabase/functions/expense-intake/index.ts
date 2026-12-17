@@ -5,6 +5,7 @@ import { readTextBounded } from '../_shared/bounded-body.mjs';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { generateContent } from './gemini.ts'
 import { buildDocumentRequest, documentResult, readDocumentResponse } from './document.ts'
+import { analyticsIntent, answerAnalytics } from './analytics.ts';
 import { categories,selectIntakePrompt } from './prompt.ts'
 import { withBreakdown,intakeParts, findExpenseDuplicate, intakeUserContext,normalizeIntake,intakeModelRequest } from './core.ts'
 
@@ -86,37 +87,20 @@ Deno.serve(async (request) => {
   else for(const p of members){const aliases=[p.display_name];const first=p.display_name.split(' ')[0];if(members.filter((m:any)=>m.display_name.split(' ')[0].toLowerCase()===first.toLowerCase()).length===1)aliases.push(first);if(aliases.some((alias:string)=>new RegExp('^(?:paid by )?'+escape(alias)+'(?: paid| paid from (?:their |the )?advance)?\\.?$','i').test(input)||new RegExp('\\b'+escape(alias)+'\\s+(?:paid|spent)\\b','i').test(input))){payerUserId=p.user_id;break}}
   if(payerUserId&&/\badvance\b/i.test(input))paymentSource='advance';
   if(payerUserId&&/\b(?:own money|out of pocket)\b/i.test(input))paymentSource='member';
-  const priorAnalysis=body.analysis&&typeof body.analysis==='object'&&typeof body.analysis.start_date==='string'&&typeof body.analysis.end_date==='string'&&Array.isArray(body.analysis.categories)&&Array.isArray(body.analysis.exclusions)?body.analysis:null;
-  const asksDailyAverage=/\b(?:daily\s*(?:avg|average)|(?:avg|average)\s*(?:daily|per\s*day)|per[- ]day)\b/i.test(input);
-  const exclusionCommand=input.match(/^\s*(?:please\s+)?(?:exclude|exlude|excluding|exluding|leave out)\s+(.+?)(?:\s+(?:from|for)\s+(?:the\s+)?(?:avg|average|calculation))?[?.!]*$/i);
-  const inclusionCommand=input.match(/^\s*(?:please\s+)?(?:include|including|add back)\s+(.+?)(?:\s+(?:in|for)\s+(?:the\s+)?(?:avg|average|calculation))?[?.!]*$/i);
-  const asksForSameAverage=/^\s*(?:(?:just\s+)?(?:give|show|tell)\s+(?:me\s+)?(?:the\s+)?|what(?:’s|'s| is|s)\s+(?:the\s+)?)?(?:avg|average)\b|^\s*(?:are you sure|recalculate|calculate again|check again)\b/i.test(input);
-  const disputesAverage=/^\s*i (?:spent|spend) (?:at\s*least|maybe)\b/i.test(input);
-  if(!priorAnalysis&&!asksDailyAverage&&(asksForSameAverage||exclusionCommand||inclusionCommand)){
-   return reply({expenses:[],reply:'Ask for your daily average with a period and any categories or exclusions you want me to use.'});
+  if(!body.imageBase64){
+   if(/^(?:what if|if i|suppose|imagine|estimate|predict)\b|^how much would .+\bif\b/i.test(input))return reply({expenses:[],kind:'help',reply:'I can report what’s in your ledger. What-if projections and forecasts are outside my current scope.'});
+   if(/\b(?:biggest|highest|top|largest|most expensive)\b.*\b(?:individual|single|transaction|purchase)\b/i.test(input)){
+    return reply({expenses:[],kind:'help',reply:'I can rank spending categories. For individual saved expenses, use Activity to review the transactions.'});
+   }
+   const request=analyticsIntent(input,body.today,body.analysis);
+   if(request?.clarification)return reply({expenses:[],reply:request.clarification});
+   if(request?.scope){
+    const answer=await answerAnalytics(request.scope,(start_date,end_date,expense_categories,excluded_queries)=>
+     supabase.rpc('spending_analysis',{target_entity:body.entityId,start_date,end_date,expense_categories,excluded_queries}));
+    return answer?reply(answer):reply({error:'Could not calculate spending analysis.'},500);
+   }
   }
-  const followsAnalysis=priorAnalysis&&(exclusionCommand||inclusionCommand||asksForSameAverage||disputesAverage);
-  if(asksDailyAverage||followsAnalysis){
-   const validDate=(value:unknown)=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&Number.isFinite(Date.parse(value));
-   const date=new Date(body.today+'T12:00:00Z');let start=priorAnalysis&&validDate(priorAnalysis.start_date)?priorAnalysis.start_date:null,end=priorAnalysis&&validDate(priorAnalysis.end_date)?priorAnalysis.end_date:null;
-   if(asksDailyAverage||!start||!end){end=body.today;if(/yesterday/i.test(input)){date.setUTCDate(date.getUTCDate()-1);start=end=date.toISOString().slice(0,10)}else if(/last month/i.test(input)){date.setUTCDate(1);date.setUTCDate(0);end=date.toISOString().slice(0,10);date.setUTCDate(1);start=date.toISOString().slice(0,10)}else if(/last week/i.test(input)){date.setUTCDate(date.getUTCDate()-(date.getUTCDay()+6)%7-1);end=date.toISOString().slice(0,10);date.setUTCDate(date.getUTCDate()-6);start=date.toISOString().slice(0,10)}else if(/today/i.test(input)){start=end}else if(/week/i.test(input)){date.setUTCDate(date.getUTCDate()-(date.getUTCDay()+6)%7);start=date.toISOString().slice(0,10)}else{date.setUTCDate(1);start=date.toISOString().slice(0,10)}}
-   const aliases:Record<string,string>={grocery:'Groceries',groceries:'Groceries',eating:'Dining',food:'Dining',meal:'Dining',meals:'Dining',restaurant:'Dining',travel:'Travel',transport:'Travel'};
-   const categoryInput=input.split(/\b(?:exclud(?:e|ing)|exlud(?:e|ing)|leave out)\b/i)[0];
-   const categoryRequest=asksDailyAverage?categoryInput:'';
-   const mentioned=categories.filter(category=>new RegExp('\\b'+escape(category)+'\\b','i').test(categoryRequest));for(const [word,category] of Object.entries(aliases))if(new RegExp('\\b'+word+'\\b','i').test(categoryRequest)&&!mentioned.includes(category))mentioned.push(category);
-   const selected=asksDailyAverage?mentioned:(priorAnalysis?.categories||[]).filter((category:string)=>categories.includes(category));
-   let exclusions=(asksDailyAverage?[]:priorAnalysis?.exclusions||[]).filter((value:unknown)=>typeof value==='string'&&value.trim().length>0&&value.trim().length<=160).map((value:string)=>value.trim());
-   const terms=(value:string)=>value.split(/\s*(?:,|&|\band\b)\s*/i).map(term=>term.trim()).filter(term=>term.length>0&&term.length<=160);
-   const excluded=exclusionCommand?.[1]||input.match(/\b(?:exclud(?:e|ing)|exlud(?:e|ing)|leave out)\s+(.+?)[?.!]*$/i)?.[1];
-   if(excluded)exclusions=[...new Set([...exclusions,...terms(excluded)])].slice(0,10);
-   if(inclusionCommand){const included=terms(inclusionCommand[1]).map(term=>term.toLowerCase());exclusions=exclusions.filter((term:string)=>!included.includes(term.toLowerCase()));}
-   const {data:analysis,error}=await supabase.rpc('spending_analysis',{target_entity:body.entityId,start_date:start,end_date:end,expense_categories:selected.length?selected:null,excluded_queries:exclusions});if(error)return reply({error:'Could not calculate spending analysis.'},500);
-   const money=(minor:number)=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',minimumFractionDigits:0,maximumFractionDigits:2}).format(Number(minor||0)/100);
-   const parts=(analysis?.breakdown||[]).map((part:any)=>`${part.category} ${money(part.daily_average_minor)}/day`).join(' · ');
-   const scope=selected.length?selected.join(' and '):'all approved spending';const excludedText=exclusions.length?` Excluding ${exclusions.join(', ')}.`:'';
-   return reply({expenses:[],analysis:{start_date:start,end_date:end,categories:selected,exclusions},reply:`${scope}: ${money(analysis?.daily_average_minor)}/day — ${money(analysis?.total_minor)} across ${analysis?.days} calendar day${analysis?.days===1?'':'s'} and ${analysis?.expense_count} approved expense${analysis?.expense_count===1?'':'s'} from ${start} to ${end}.${parts?' '+parts+'.':''}${excludedText}`});
-  }
-  if(/^(?:how much|what(?:’s|'s| is)|show|total)\b/i.test(input)&&/\b(spent|spend|spending|balance|expenses|fund|budget)\b/i.test(input)){
+  if(!body.imageBase64&&/^(?:how much|what(?:’s|'s|s| is)|show|total|check)\b/i.test(input)&&/\b(spent|spend|spending|balance|expenses|fund|budget)\b/i.test(input)){
    if(/balance|fund|budget/i.test(input)){const {data:snapshot}=await supabase.rpc('space_snapshot',{target_entity:body.entityId});return reply({expenses:[],reply:/budget/i.test(input)?snapshot?.budget?`You have ₹${(Number(snapshot.budget.amount_minor)-Number(snapshot.spent_minor))/100} remaining in your ${snapshot.budget.frequency} budget. Shared funds available: ₹${Number(snapshot.fund_balance_minor)/100}.`:'No budget is set for this period. You can set one from Home.':`Your shared fund has ₹${Number(snapshot?.fund_balance_minor||0)/100} available. This is separate from your spending budget.`})}
    const date=new Date(body.today+'T12:00:00Z');if(Number.isNaN(date.getTime()))return reply({error:'Invalid current date.'},400);let end=body.today,period='this month';
    if(/yesterday/i.test(input)){period='yesterday';date.setUTCDate(date.getUTCDate()-1);end=date.toISOString().slice(0,10)}
@@ -128,12 +112,22 @@ Deno.serve(async (request) => {
    const context=phrase&&!categories.some(c=>c.toLowerCase()===phrase.toLowerCase())&&!/^grocer(?:y|ies)$/i.test(phrase)?phrase:null;
    const named=members.find((p:any)=>new RegExp('\\b'+escape(p.display_name)+'\\b','i').test(input));const payer=named?.user_id||(/\b(?:i|my)\b/i.test(input)?user.id:null);
    const {data:total,error}=await supabase.rpc('expense_context_total',{target_entity:body.entityId,start_date:date.toISOString().slice(0,10),end_date:end,expense_category:category,payer_user:payer,context_query:context});if(error)return reply({error:'Could not read spending totals.'},500);
-   return reply({expenses:[],reply:`${named?named.display_name+' spent':payer?'You spent':'Your space spent'} ${new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:0}).format(Number(total.amount_minor)/100)}${context?' on '+context:category?' on '+category.toLowerCase():''} ${period}, across ${total.count} approved expense${total.count===1?'':'s'}. Pending entries are excluded.`});
+   return reply({expenses:[],reply:`${named?named.display_name+' spent':payer?'You spent':'Your space spent'} ${new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:2}).format(Number(total.amount_minor)/100)}${context?' on '+context:category?' on '+category.toLowerCase():''} ${period}, across ${total.count} approved expense${total.count===1?'':'s'}. Pending entries are excluded.`});
   }
   if(!body.imageBase64&&(/^(?:(?:please|can you|could you)\s+)*(?:remove|delete|reverse|undo)\s+.+/i.test(input)
     || /\bduplicate entr(?:y|ies)\b.*\b(?:added|saved|recorded)\b|^.+?\s+(?:is|was|appears?)\s+(?:twice|duplicated|a duplicate)\b/i.test(input)
     || /^(?:keep\s+)?only\s+.+?\s+single entr(?:y|ies)\b/i.test(input))){
    return reply({expenses:[],reply:'Open the saved expense in Activity to review it. A space admin can correct or reverse it from its details.'});
+  }
+  if(!body.imageBase64){
+   const asksForHelp=/^(?:help|what can you do|how does (?:this|tara|paisapulse) work)\b/i.test(input);
+   const asksHowToRecord=/^how (?:do|can|should) i (?:add|log|record|upload|attach)\b/i.test(input);
+   const asksHowToCorrect=/^how (?:do|can|should) i (?:fix|edit|change|remove|undo|correct|reverse)\b/i.test(input);
+   const asksOutsideIntake=/^(?:who|what|why|where|when|how|which|is|are|can|could|would|should|tell me|explain|write|solve|calculate|give me|translate)\b/i.test(input)||/\?\s*$/.test(input);
+   const asksToRecord=/^(?:(?:can|could|would|will) you |please )?(?:add|log|record|save)\b/i.test(input);
+   if(asksHowToRecord)return reply({expenses:[],reply:'Type what you spent and the amount, or attach a receipt using the paperclip. Tara will extract the details, and you can review them in chat.'});
+   if(asksHowToCorrect)return reply({expenses:[],reply:'Open the saved entry in Activity to review its details. A space admin can correct or reverse it. You can also ask Tara to review a named duplicate.'});
+   if(asksForHelp||asksOutsideIntake&&!asksToRecord)return reply({expenses:[],kind:'help',reply:asksForHelp?'I can record expenses, review saved entries, and answer questions about this space’s spending.':'I can help with expenses and spending in this space. Try a question about your ledger or ask how to record or correct an expense.'});
   }
   const common:Record<string,[string,string]>={groceries:['Groceries','Groceries'],grocery:['Groceries','Groceries'],'internet bill':['Internet bill','Bills'],taxi:['Taxi','Travel']};
   let simple:any[]|null=null;
