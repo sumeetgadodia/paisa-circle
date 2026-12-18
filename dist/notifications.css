@@ -4,7 +4,8 @@
 .space-notification-list { display: grid; gap: 6px; }
 .space-notification-row {
  display: grid;
- gap: 3px;
+ grid-template-columns: 30px minmax(0, 1fr);
+ gap: 8px;
  padding: 10px;
  text-align: start;
  border: 1px solid #e2deeb;
@@ -16,7 +17,11 @@
 .space-notification-row.is-unread { background: #f4effa; }
 .space-notification-row strong { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
 .space-notification-unread { color: #5d4180; font-size: .72rem; font-weight: 600; }
-.space-notification-preview { overflow-wrap: anywhere; }
+.space-notification-icon { display: grid; place-items: center; align-self: start; width: 30px; height: 30px; border-radius: 9px; background: #ece5f5; color: #5d4180; }
+.space-notification-icon svg { width: 17px; height: 17px; }
+.space-notification-content { display: grid; gap: 3px; min-width: 0; }
+.space-notification-preview { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 8px; overflow-wrap: anywhere; }
+.space-notification-preview b { white-space: nowrap; }
 .space-notification-row small { opacity: .8; }
 .space-notification-settings { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; }
 .space-notification-settings[hidden] { display: none; }
