@@ -1,10 +1,11 @@
 (() => {
  const uuid=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
  const post=/^[1-9][0-9]{0,18}$/;
- const labels={
-  expense_saved:'New expense',approval_needed:'Expense approval needed',
-  expense_approved:'Your expense was approved',expense_declined:'Your expense was declined',
-  message:'New space message'
+ const events={
+  expense_saved:{icon:'receipt', action:'added an expense', fallback:'New expense'},
+  approval_needed:{icon:'clock', action:'requested approval', fallback:'Expense approval needed'},
+  expense_approved:{icon:'check', action:'approved your expense', fallback:'Your expense was approved'},
+  expense_declined:{icon:'close', action:'declined your expense', fallback:'Your expense was declined'}
  };
  const pendingKey='pcPendingNotification';
  const bridge=()=>window.Capacitor?.Plugins?.PaisaNotifications;
@@ -69,11 +70,13 @@
   const {token}=await native.disable();
   if(token)await rpc(api,'unregister_notification_device',{device_token:token});
  }
- function mount({topbar,api,space,account,open,isCurrent}){
+ function mount({topbar,api,space,glyph,account,open,isCurrent}){
   const trigger=document.createElement('button');
   trigger.type='button';
   trigger.className='chip space-notification-trigger';
-  trigger.textContent='Alerts';
+  trigger.innerHTML=glyph('bell');
+  trigger.title='Alerts';
+  trigger.setAttribute('aria-label','Alerts');
   trigger.setAttribute('aria-haspopup','dialog');
   const dialog=document.createElement('dialog');
   dialog.className='space-dialog space-notifications';
@@ -90,19 +93,44 @@
    more.disabled=true;
    status.textContent='Loading alerts…';
    try{
-    const rows=await rpc(api,'my_space_notifications',{before_id:append?cursor:null});
+    const rows=await rpc(api,'my_space_notification_details',{before_id:append?cursor:null});
     if(!dialog.open)return;
     if(!append)list.replaceChildren();
     for(const entry of rows){
+     const event=events[entry.kind];
+     if(!event)continue;
      const button=document.createElement('button'),title=document.createElement('strong'),detail=document.createElement('small');
+     const icon=document.createElement('span'),content=document.createElement('span');
+     icon.className='space-notification-icon';
+     icon.innerHTML=glyph(event.icon);
+     content.className='space-notification-content';
      button.type='button';
      button.className='space-notification-row';
-     title.textContent=(entry.read_at?'':'Unread · ')+labels[entry.kind];
+     button.classList.toggle('is-unread',!entry.read_at);
+     title.textContent=entry.actor_name?entry.actor_name+' '+event.action:event.fallback;
+     if(!entry.read_at){
+      const unread=document.createElement('span');
+      unread.className='space-notification-unread';
+      unread.textContent='Unread';
+      title.append(unread);
+     }
      detail.textContent=entry.space_name+' · '+format.format(new Date(entry.created_at));
-     button.append(title,detail);
+     content.append(title);
+     if(entry.preview){
+      const preview=document.createElement('span');
+      preview.className='space-notification-preview';
+      preview.textContent=entry.preview;
+      if(entry.amount_minor!=null&&entry.currency){
+       const amount=document.createElement('b');
+       amount.textContent=new Intl.NumberFormat('en-IN',{style:'currency',currency:entry.currency}).format(Number(entry.amount_minor)/100);
+       preview.append(amount);
+      }
+      content.append(preview);
+     }
+     content.append(detail);
+     button.append(icon,content);
      button.onclick=async()=>{
-      const kind=entry.kind==='message'?'message':entry.kind==='approval_needed'?'approval':
-       entry.kind==='expense_saved'?'expense':'decision';
+      const kind=entry.kind==='approval_needed'?'approval':entry.kind==='expense_saved'?'expense':'decision';
       remember(urlFor({space:entry.space_id,kind,id:entry.post_id||entry.expense_id,notice:entry.id}));
       dialog.close();
       await open();

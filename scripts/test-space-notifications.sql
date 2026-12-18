@@ -25,9 +25,11 @@ begin
   space_id := public.create_entity('Notification test', 'personal');
   insert into public.entity_members(entity_id,user_id,role)
   values (space_id,member_id,'member'),(space_id,viewer_id,'viewer');
+  update public.profiles set display_name = 'Fixture owner' where id = owner_id;
   perform public.register_notification_device(owner_token, 'android');
 
   perform set_config('request.jwt.claim.sub', member_id::text, true);
+  update public.profiles set display_name = 'Fixture member' where id = member_id;
   perform public.register_notification_device(fixture_token, 'android');
   perform set_config('request.jwt.claim.sub', outsider_id::text, true);
   other_space := public.create_entity('Other space', 'personal');
@@ -66,9 +68,21 @@ begin
      ]','[{"merchant":"Private draft"}]');
   update public.chat_sessions set messages=messages where entity_id=space_id and user_id=member_id;
   select id into strict message_id from public.space_posts where entity_id=space_id and source_id='tara:fixture-message';
-  if (select count(*) from public.space_notifications where entity_id=space_id and kind='message') <> 2
-     or exists(select 1 from public.space_notifications where entity_id=space_id and kind='message' and post_id<>message_id) then
-    raise exception 'Only the live shared message should create inbox alerts, once per recipient';
+  if exists(select 1 from public.space_notifications where entity_id=space_id and kind='message') then
+    raise exception 'Chat messages must stay out of expense Alerts';
+  end if;
+
+  update public.chat_sessions set messages = messages || '[
+    {"id":"fixture-legacy-message","role":"user","text":"Legacy client turn"},
+    {"id":"fixture-legacy-private","role":"assistant","text":"Unmarked draft review"}
+  ]'::jsonb where entity_id=space_id and user_id=member_id;
+  update public.chat_sessions set messages=messages where entity_id=space_id and user_id=member_id;
+  if not exists(select 1 from public.space_posts where entity_id=space_id
+      and source_id='tara:fixture-legacy-message' and sent_at is not null)
+    or exists(select 1 from public.space_posts where entity_id=space_id
+      and source_id='tara:fixture-legacy-private')
+    or exists(select 1 from public.space_notifications where entity_id=space_id and kind='message') then
+    raise exception 'An older client must share the sent user turn exactly once and keep its draft response private';
   end if;
 
   perform public.set_space_notification_muted(space_id, true);
@@ -108,17 +122,34 @@ begin
   if not public.has_unread_space_notifications() then
     raise exception 'Unread inbox indicator is missing';
   end if;
-  select id into strict notice from public.my_space_notifications() where post_id=message_id::text;
+  select id into strict notice from public.my_space_notifications()
+  where expense_id=pending and kind='approval_needed';
+  if not exists(select 1 from public.my_space_notification_details()
+    where id=notice and actor_name='Fixture member' and preview='Hotel' and amount_minor=10025) then
+    raise exception 'Approval request is missing the submitter, expense or amount';
+  end if;
   perform public.read_space_notification(notice::bigint);
   if not exists(select 1 from public.my_space_notifications() where id=notice and read_at is not null) then
     raise exception 'Inbox could not mark its own alert as read';
   end if;
   perform set_config('request.jwt.claim.sub',outsider_id::text,true);
   if public.has_unread_space_notifications() or exists(select 1 from public.my_space_notifications())
+    or exists(select 1 from public.my_space_notification_details())
     or public.resolve_space_notification_target(space_id,'message',message_id::text) is not null then
     raise exception 'Notification metadata leaked outside the space';
   end if;
   perform set_config('request.jwt.claim.sub',member_id::text,true);
+  if not exists(select 1 from public.my_space_notification_details()
+    where expense_id=saved and kind='expense_saved' and actor_name='Fixture owner'
+      and preview='Cab' and amount_minor=10025)
+    or not exists(select 1 from public.my_space_notification_details()
+    where expense_id=pending and kind='expense_approved' and actor_name='Fixture owner'
+      and preview='Hotel' and amount_minor=10025)
+    or not exists(select 1 from public.my_space_notification_details()
+    where expense_id=declined and kind='expense_declined' and actor_name='Fixture owner'
+      and preview='Hotel' and amount_minor=10025) then
+    raise exception 'Expense or decision alerts are missing the authorized actor, expense or amount';
+  end if;
   if public.resolve_space_notification_target(other_space,'expense',saved::text) is not null
      or public.resolve_space_notification_target(space_id,'decision',pending::text) is distinct from 'approved' then
     raise exception 'A linked expense escaped its space or the submitter cannot see the decision';

@@ -4,7 +4,7 @@ const notifications=window.PaisaNotifications;
 let signingOut=false;
 let session=null,phone='';try{session=JSON.parse(localStorage.getItem('pcSession')||'null');if(!session?.access_token||!session?.user?.id)session=null}catch{localStorage.removeItem('pcSession')}
 const esc=s=>String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const glyph=name=>{const paths={house:'m3 10 9-7 9 7v10H3V10Zm6 10v-7h6v7',company:'M4 7h16v14H4V7Zm4 0V3h8v4M4 12h16M10 11v3h4v-3',person:'M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21v-2a8 8 0 0 1 16 0v2',team:'M16 21v-2a5 5 0 0 0-10 0v2M15 4a4 4 0 0 1 0 8M20 21v-2a5 5 0 0 0-3-4M13 8a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z',chevron:'m8 10 4 4 4-4',arrow:'m9 5 7 7-7 7',plus:'M12 5v14M5 12h14',check:'m5 12 4 4L19 6',receipt:'M5 3h14v18l-3-2-4 2-4-2-3 2V3Zm4 5h6M9 12h6',bag:'M4 7h16l-2 14H6L4 7Zm4 0V6a4 4 0 0 1 8 0v1',travel:'m3 12 18-8-8 18-2-9-8-1Z',clock:'M12 8v5l3 2M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0Z'};return `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[name]||paths.receipt}"/></svg>`};
+const glyph=name=>{const paths={bell:'M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9m-8 12a2 2 0 0 0 4 0',close:'m6 6 12 12M18 6 6 18',house:'m3 10 9-7 9 7v10H3V10Zm6 10v-7h6v7',company:'M4 7h16v14H4V7Zm4 0V3h8v4M4 12h16M10 11v3h4v-3',person:'M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21v-2a8 8 0 0 1 16 0v2',team:'M16 21v-2a5 5 0 0 0-10 0v2M15 4a4 4 0 0 1 0 8M20 21v-2a5 5 0 0 0-3-4M13 8a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z',chevron:'m8 10 4 4 4-4',arrow:'m9 5 7 7-7 7',plus:'M12 5v14M5 12h14',check:'m5 12 4 4L19 6',receipt:'M5 3h14v18l-3-2-4 2-4-2-3 2V3Zm4 5h6M9 12h6',bag:'M4 7h16l-2 14H6L4 7Zm4 0V6a4 4 0 0 1 8 0v1',travel:'m3 12 18-8-8 18-2-9-8-1Z',clock:'M12 8v5l3 2M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0Z'};return `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[name]||paths.receipt}"/></svg>`};
 const spaceKind=kind=>({household:'Family',company:'Company',team:'Team',personal:'Personal'}[kind]||'Space');
 const spaceIcon=kind=>glyph({household:'house',company:'company',team:'team',personal:'person'}[kind]||'house');
 let refreshing=null;
@@ -230,7 +230,7 @@ const renderLanding=async function(preferredView){
  window.pcHome=()=>landing('home').catch(error=>alert(error.message));
  navigation.querySelector('[data-view=home]').onclick=window.pcHome;
  action=chat.submit;
- window.pcNotificationsDestroy=notifications.mount({topbar,api,space,account:chatUserId,open:openPendingNotification,
+ window.pcNotificationsDestroy=notifications.mount({topbar,api,space,glyph,account:chatUserId,open:openPendingNotification,
   isCurrent:()=>!signingOut&&session?.user?.id===chatUserId&&topbar.isConnected
  });
  window.pcReceiptShareDestroy=window.PaisaReceiptShare?.mount({
