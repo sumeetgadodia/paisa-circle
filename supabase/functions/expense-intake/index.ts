@@ -88,6 +88,9 @@ Deno.serve(async (request) => {
   else for(const p of members){const aliases=[p.display_name];const first=p.display_name.split(' ')[0];if(members.filter((m:any)=>m.display_name.split(' ')[0].toLowerCase()===first.toLowerCase()).length===1)aliases.push(first);if(aliases.some((alias:string)=>new RegExp('^(?:paid by )?'+escape(alias)+'(?: paid| paid from (?:their |the )?advance)?\\.?$','i').test(input)||new RegExp('\\b'+escape(alias)+'\\s+(?:paid|spent)\\b','i').test(input))){payerUserId=p.user_id;break}}
   if(payerUserId&&/\badvance\b/i.test(input))paymentSource='advance';
   if(payerUserId&&/\b(?:own money|out of pocket)\b/i.test(input))paymentSource='member';
+  const lookupPayer=/\b(?:did|does|has|have|paid by)\s+([\p{L}]+(?:\s+[\p{L}]+)?)\s*(?:spend|spent|pay|paid|contribute|contributed)?/iu.exec(input)?.[1]?.toLowerCase();
+  const namedPayer=lookupPayer?members.find((p:any)=>p.display_name.toLowerCase()===lookupPayer)
+   ||members.find((p:any)=>{const first=p.display_name.split(' ')[0].toLowerCase();return lookupPayer.split(' ')[0]===first&&members.filter((m:any)=>m.display_name.split(' ')[0].toLowerCase()===first).length===1;}):null;
   if(!body.imageBase64&&body.receiptText!==true){
    const utility=answerUtility(input);
    if(utility)return reply({expenses:[],kind:'answer',reply:utility});
@@ -121,7 +124,8 @@ Deno.serve(async (request) => {
     const replyText=remaining<0?'This space is '+currency.format(-remaining/100)+' over budget.':currency.format(remaining/100)+' remains in the space budget.';
     return reply({expenses:[],budget:{limit,spent,remaining,frequency:snapshot.budget.frequency,start:snapshot.budget.month},reply:replyText});
    }
-   const request=analyticsIntent(input,body.today,body.analysis);
+   const directPayerTotal=namedPayer&&/^(?:how much|what(?:[’']s|s| is)|total)\b/i.test(input)&&/\b(?:spend|spent|spending|paid|pay|contribute|contributed)\b/i.test(input);
+   const request=directPayerTotal?null:analyticsIntent(input,body.today,body.analysis);
    if(request?.clarification)return reply({expenses:[],reply:request.clarification});
    if(request?.scope){
     const answer=await answerAnalytics(request.scope,(start_date,end_date,expense_categories,excluded_queries)=>
@@ -129,7 +133,7 @@ Deno.serve(async (request) => {
     return answer?reply(answer):reply({error:'Could not calculate spending analysis.'},500);
    }
   }
-  if(!body.imageBase64&&body.receiptText!==true&&/^(?:how much|what(?:’s|'s|s| is)|show|total|check)\b/i.test(input)&&/\b(spent|spend|spending|balance|expenses|fund)\b/i.test(input)&&!/\bshould (?:i|we)\b/i.test(input)){
+  if(!body.imageBase64&&body.receiptText!==true&&/^(?:how much|what(?:’s|'s|s| is)|show|total|check)\b/i.test(input)&&/\b(spent|spend|spending|balance|expenses|fund|paid|pay|contribute|contributed)\b/i.test(input)&&!/\bshould (?:i|we)\b/i.test(input)){
    if(/\b(?:shared funds?|fund balance)\b/i.test(input)){
     const {data:snapshot,error}=await supabase.rpc('space_snapshot',{target_entity:body.entityId});
     if(error||!snapshot)return reply({error:'Could not load shared funds.'},500);
@@ -145,7 +149,7 @@ Deno.serve(async (request) => {
    const category=categories.find(c=>input.toLowerCase().includes(c.toLowerCase()))||(/grocery/i.test(input)?'Groceries':null);
    const phrase=input.match(/\b(?:on|for|from|at)\s+(.+?)(?=\s+(?:today|yesterday|this (?:week|month)|last (?:week|month))\b|[?!.]*$)/i)?.[1]?.replace(/[?!.]+$/,'').trim();
    const context=phrase&&!categories.some(c=>c.toLowerCase()===phrase.toLowerCase())&&!/^grocer(?:y|ies)$/i.test(phrase)?phrase:null;
-   const named=members.find((p:any)=>new RegExp('\\b'+escape(p.display_name)+'\\b','i').test(input));const payer=named?.user_id||(/\b(?:i|my)\b/i.test(input)?user.id:null);
+   const named=namedPayer||members.find((p:any)=>new RegExp('\\b'+escape(p.display_name)+'\\b','i').test(input));const payer=named?.user_id||(/\b(?:i|my)\b/i.test(input)?user.id:null);
    const {data:total,error}=await supabase.rpc('expense_context_total',{target_entity:body.entityId,start_date:date.toISOString().slice(0,10),end_date:end,expense_category:category,payer_user:payer,context_query:context});if(error)return reply({error:'Could not read spending totals.'},500);
    return reply({expenses:[],reply:`${named?named.display_name+' spent':payer?'You spent':'Your space spent'} ${new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:2}).format(Number(total.amount_minor)/100)}${context?' on '+context:category?' on '+category.toLowerCase():''} ${period}, across ${total.count} approved expense${total.count===1?'':'s'}. Pending entries are excluded.`});
   }

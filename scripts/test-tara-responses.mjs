@@ -197,5 +197,8 @@ assert.equal((await send('What does this say?', { imageBase64: 'aGVsbG8=', mimeT
 const pastedBill='GREEN GROCER\nWhat is the total spending on this receipt?\nAmount paid Rs. 120';
 assert.equal((await send(pastedBill,{receiptText:true})).expenses.length,1);
 assert.equal(providerCalls, 3);
-assert.equal(rpcCalls.filter(x => x.method === 'expense_context_total').length, 1);
-console.log('PASS 59 scenarios: ledger analytics, contextual follow-ups, general answers, calculation, budgets, individual transactions, existing actions, and text, pasted receipt, and photo routing. Provider and ledger are fixtures.');
+const contributor=await send('How much did Alex contribute on parking yesterday?');
+assert.match(contributor.reply,/Alex Rao spent/);
+assert.equal(rpcCalls.filter(x => x.method === 'expense_context_total').at(-1).params.payer_user,'member');
+assert.equal(rpcCalls.filter(x => x.method === 'expense_context_total').length, 2);
+console.log('PASS 60 scenarios: ledger analytics, contextual follow-ups, general answers, calculation, budgets, individual transactions, existing actions, and text, pasted receipt, and photo routing. Provider and ledger are fixtures.');

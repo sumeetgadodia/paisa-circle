@@ -101,6 +101,15 @@
     heading.append(node('h3', '', 'Expense recorded'), node('span', 'tara-saved-status', receipt.approved ? 'Approved' : 'Awaiting approval'));
     card.append(heading, node('strong', 'tara-saved-total', money(receipt.total)));
     card.append(node('p', 'tara-saved-payer', receipt.payer));
+    if (receipt.contributions?.length) {
+      const payments = node('ul', 'tara-saved-contributions');
+      for (const part of receipt.contributions) {
+        const row = node('li');
+        row.append(node('span', '', part.name), node('strong', '', money(part.amount)));
+        payments.append(row);
+      }
+      card.append(payments);
+    }
     const rows = node('ul', 'tara-saved-items');
     for (const item of receipt.items.slice(0, 6)) {
       const row = node('li');

@@ -191,7 +191,7 @@ const renderLanding=async function(preferredView){
  window.pcNativeBackDestroy=()=>window.removeEventListener('paisa-back',nativeBack);
  navigation.querySelectorAll('button').forEach(button=>button.onclick=()=>openView(button.dataset.view));overview.querySelectorAll('[data-open]').forEach(button=>button.onclick=()=>openView(button.dataset.open));window.pcHome=()=>openView('home');
  const viewer=people.some(p=>p.user_id===session.user.id&&p.role==='viewer');
- if(viewer){navigation.querySelector('[data-view=chat]').disabled=true;overview.querySelector('[data-open=chat]').disabled=true}
+ if(viewer)overview.querySelector('[data-open=chat]').disabled=true;
  openView(preferredView||(expenses.length||viewer?'home':'chat'));
  if(expenses.length)setView('home');
  if(expenses.length){
@@ -212,7 +212,7 @@ const renderLanding=async function(preferredView){
  overview.querySelector('.home-ai-composer').onsubmit=event=>{event.preventDefault();const text=homeInput.value.trim();if(viewer||homeVoiceBusy||!text)return;homeInput.value='';homeSend.disabled=true;openView('chat');chat.reveal();chat.submitText(text)};
  homeReceipt.onclick=()=>{if(viewer)return;openView('chat');chat.reveal();document.querySelector('#receipt-input').click()};
  const homeMic=document.createElement('button');homeMic.type='button';homeMic.className='home-voice';homeMic.disabled=viewer;homeSend.before(homeMic);
- const homeInline=document.createElement('div');homeInline.className='home-inline-input';homeInput.before(homeInline);homeInline.append(homeReceipt,homeInput,homeMic,homeSend);overview.querySelector('.home-ai-toolbar').remove();homeReceipt.setAttribute('aria-label','Attach a receipt');homeReceipt.innerHTML=window.PaisaIcons.attach;homeSend.innerHTML=window.PaisaIcons.send;homeInput.placeholder='Message Tara…';
+ const homeInline=document.createElement('div');homeInline.className='home-inline-input';homeInput.before(homeInline);homeInline.append(homeReceipt,homeInput,homeMic,homeSend);overview.querySelector('.home-ai-toolbar').remove();homeReceipt.setAttribute('aria-label','Attach a receipt');homeReceipt.innerHTML=window.PaisaIcons.attach;homeSend.innerHTML=window.PaisaIcons.send;homeInput.placeholder='Message Tara · shared with this space';
  const homeVoiceStatus=document.createElement('p');homeVoiceStatus.className='voice-status';overview.querySelector('.home-ai-composer').append(homeVoiceStatus);
  const homeVoice=window.PaisaVoice.mount({button:homeMic,input:homeInput,status:homeVoiceStatus,transcribe:audio=>api('/functions/v1/expense-intake',{entityId:space.id,...audio}),isCurrent:()=>session?.user?.id===chatUserId&&document.body.contains(homeInput)&&document.querySelector('.auth')?.dataset.view==='home',onBusy:value=>{homeVoiceBusy=value;homeSend.disabled=viewer||value||!homeInput.value.trim();homeReceipt.disabled=viewer||value}});window.pcHomeVoiceDestroy=homeVoice.destroy;
 

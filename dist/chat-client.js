@@ -21,19 +21,21 @@ window.PaisaChat={async mount({api,base,key,space,people,user,form,composer,mone
  const state={messages:saved?.messages||[],drafts:saved?.drafts||[],metadata:saved?.metadata||{}};
  state.messages=state.messages.filter(m=>!(m.role==='assistant'&&!m.kind&&/^Hi .+ — what did you spend\? Send a note or attach a receipt\.$/.test(m.text)));
  state.metadata.batchKey||=crypto.randomUUID();
- let active=true,busy=false,queue=Promise.resolve(),timer,rawReceipt=null,lastRetry=null,voiceControl,voiceBusy=false,scrollFrame,followLatest=true;
+ let active=true,syncFailed=false,busy=false,queue=Promise.resolve(),timer,rawReceipt=null,lastRetry=null,voiceControl,voiceBusy=false,scrollFrame,followLatest=true;
  const receiptLifetime=new AbortController();
+ let shared;
  const openDraftDetails=new Set();
  let documentAttachment=null;
+ const canSplit=people.length>1;
  const canWrite=people.some(p=>p.user_id===user.id&&p.role!=='viewer');
  const admin=people.some(p=>p.user_id===user.id&&['owner','admin'].includes(p.role));
  const surface=document.querySelector('.auth');
  surface.querySelector('.restored-chat-head')?.remove();
  const header=document.createElement('header');header.className='restored-chat-head modern-chat-head';
  header.innerHTML='<button type="button" class="chat-back" aria-label="Back to home">'+icon('m15 18-6-6 6-6')+'</button><span class="tara-avatar"><img src="assets/tara-avatar.jpg" width="32" height="32" alt="Tara, your AI assistant"></span><div><h2>Tara <span class="assistant-label">PaisaPulse AI</span></h2><small></small></div><span class="chat-save-state" role="status"></span>';
- header.querySelector('button').onclick=()=>{input.blur();home()};header.querySelector('small').textContent='Private chat · '+space.name;surface.prepend(header);
+ header.querySelector('button').onclick=()=>{input.blur();home()};header.querySelector('small').textContent='Shared with '+space.name;surface.prepend(header);
  const sync=header.querySelector('.chat-save-state');
- const thread=document.createElement('div');thread.className='conversation modern-conversation';thread.setAttribute('role','log');thread.setAttribute('aria-label','Expense conversation');thread.setAttribute('aria-live','polite');
+ const thread=document.createElement('div');thread.className='conversation modern-conversation';thread.setAttribute('role','log');thread.setAttribute('aria-label','Chat with Tara');thread.setAttribute('aria-live','polite');
  composer.className='expense-composer modern-composer';composer.innerHTML='<textarea id="first-expenses" name="message" rows="1" maxlength="4000" spellcheck="true" autocapitalize="sentences" aria-label="Message Tara" placeholder="Tell Tara what you spent…"></textarea><div class="composer-toolbar"><div class="composer-tools"></div><small class="composer-context"></small><button type="submit" class="chat-send" aria-label="Send message">'+icon('m12 19 0-14m-5 5 5-5 5 5')+'</button></div>';
  const input=composer.querySelector('textarea'),sendButton=composer.querySelector('[type=submit]'),tools=composer.querySelector('.composer-tools'),context=composer.querySelector('.composer-context');sendButton.innerHTML=window.PaisaIcons.send;
  const viewport=window.visualViewport,app=surface.closest('#app');let viewportFrame;
@@ -43,16 +45,21 @@ window.PaisaChat={async mount({api,base,key,space,people,user,form,composer,mone
  composer.prepend(attachment);
  const attach=document.createElement('button');attach.type='button';attach.className='composer-tool';attach.setAttribute('aria-label','Attach a file');attach.innerHTML=window.PaisaIcons.attach;tools.append(attach);
  const newReply=document.createElement('button');newReply.type='button';newReply.className='new-reply';newReply.textContent='New reply ↓';newReply.hidden=true;
- const footer=document.createElement('div');footer.className='chat-footnote';footer.textContent='Shared with your space only after you confirm payment.';
+ const footer=document.createElement('div');footer.className='chat-footnote';footer.id='tara-visibility';footer.textContent='Members can see sent messages and Tara’s shared replies. Drafts and receipt review stay private.';input.setAttribute('aria-describedby',footer.id);
  form.replaceChildren(thread,newReply,composer,footer);
  const dateLabel=value=>{if(!value)return'Today';const today=new Date().toLocaleDateString('en-CA');if(value===today)return'Today';return new Date(value+'T12:00:00').toLocaleDateString('en-IN',{day:'numeric',month:'short'})};
  const person=id=>people.find(p=>p.user_id===id);
- const nativeBack=event=>{if(!active)return;event.preventDefault();input.blur();home()};window.addEventListener('paisa-back',nativeBack);
+ const nativeBack=event=>{if(!active||surface.dataset.view!=='chat')return;event.preventDefault();input.blur();home()};window.addEventListener('paisa-back',nativeBack);
  const validPayer=value=>value&&person(value.userId)&&['member','advance','shared_fund'].includes(value.source);
  const preferredPayer=()=>{if(validPayer(state.metadata.defaultPayer))return state.metadata.defaultPayer;if(space.kind==='personal')return{userId:user.id,source:'member'};return null};
- function saveState(){clearTimeout(timer);if(!isCurrentUser())return Promise.resolve();const snapshot={entity_id:space.id,user_id:user.id,messages:clone(state.messages.slice(-80)),drafts:clone(state.drafts),metadata:clone(state.metadata),updated_at:new Date().toISOString()};try{sessionStorage.setItem(cacheKey,JSON.stringify(snapshot))}catch{}sync.textContent='Saving chat';queue=queue.catch(()=>{}).then(async()=>{if(!isCurrentUser())return;await api('/rest/v1/chat_sessions?on_conflict=entity_id,user_id',snapshot);if(active)sync.textContent='Chat saved'}).catch(error=>{if(active){sync.textContent='Not synced';sync.title=error.message}});return queue}
+ function saveState(){clearTimeout(timer);if(!isCurrentUser())return Promise.resolve();const snapshot={entity_id:space.id,user_id:user.id,messages:clone(state.messages.slice(-80)),drafts:clone(state.drafts),metadata:clone(state.metadata),updated_at:new Date().toISOString()};try{sessionStorage.setItem(cacheKey,JSON.stringify(snapshot))}catch{}sync.textContent='Saving chat';queue=queue.catch(()=>{}).then(async()=>{if(!isCurrentUser())return;await api('/rest/v1/chat_sessions?on_conflict=entity_id,user_id',snapshot);const wasUnsynced=syncFailed;syncFailed=false;if(active){sync.textContent='Chat saved';if(wasUnsynced)render();shared?.refresh()}}).catch(error=>{syncFailed=true;if(active){sync.textContent='Not synced';sync.title=error.message;render()}});return queue}
+ const retrySync=()=>{if(active&&syncFailed)saveState()};
+ window.addEventListener('online',retrySync);
  function message(text,kind='text',extra={}){const entry={id:crypto.randomUUID(),role:'assistant',kind,text,...extra};state.messages.push(entry);state.messages=state.messages.slice(-80);render();saveState();return entry}
- function userMessage(text){followLatest=true;return message(text,'text',{role:'user'})}
+ function userMessage(text,spaceVisibility='sent'){followLatest=true;return message(text,'text',{role:'user',spaceVisibility})}
+ function taraReply(text,kind='text',extra={}){
+  return message(text,kind,{...extra,spaceVisibility:state.metadata.receiptId||state.drafts.length&&kind==='text'?'private':'reply'});
+ }
  function actionButton(label,fn,style='reply-action'){const button=document.createElement('button');button.type='button';button.className=style;button.textContent=label;button.disabled=busy||voiceBusy;button.onclick=async()=>{if(busy||voiceBusy)return;try{await fn()}catch(error){message(error.message,'error')}};return button}
  function appendChoices(node,options){const choices=document.createElement('div');choices.className='conversation-choices';for(const [label,fn]of options)choices.append(actionButton(label,fn));node.append(choices)}
  const suggestions=[
@@ -63,9 +70,44 @@ window.PaisaChat={async mount({api,base,key,space,people,user,form,composer,mone
  const suggestionChoices=()=>suggestions.map(([label,query])=>[label,()=>send(query)]);
  function render(){
   if(!active)return;const nearBottom=followLatest||thread.scrollHeight-thread.clientHeight-thread.scrollTop<100;const previous=thread.scrollTop;
+  const timeline=shared?.timeline(state.messages)||state.messages.map(entry=>({entry}));
   thread.replaceChildren();
-  if(!state.messages.length){const intro=document.createElement('section');intro.className='chat-empty';intro.innerHTML='<img class="tara-welcome-avatar" src="assets/tara-avatar.jpg" width="72" height="72" alt="Tara, your AI assistant"><h3>Hi, I’m Tara.</h3><p>Log an expense, attach a receipt, or ask how you’ve been spending.</p>';appendChoices(intro,suggestionChoices());thread.append(intro)}
-  for(const entry of state.messages){const row=document.createElement('article');row.className='conversation-message '+(entry.role==='user'?'user':'assistant')+' message-'+(entry.kind||'text');row.dataset.messageId=entry.id;const text=document.createElement('div');text.className='message-copy';text.textContent=entry.text;if(entry.kind==='insight'&&entry.insight&&window.PaisaChatResponses){
+  if(shared?.more){
+   const older=actionButton('Older messages',()=>shared.earlier(),'chip shared-chat-history');
+   thread.append(older);
+  }
+  if(shared?.problem){
+   const status=document.createElement('p');status.className='shared-chat-notice';status.setAttribute('role','status');
+   status.textContent='Shared messages could not sync.';thread.append(status);
+  }
+  if(!timeline.length){const intro=document.createElement('section');intro.className='chat-empty';intro.innerHTML='<img class="tara-welcome-avatar" src="assets/tara-avatar.jpg" width="72" height="72" alt="Tara, your AI assistant"><h3>Hi, I’m Tara.</h3><p>Log an expense, attach a receipt, or ask how you’ve been spending.</p>';appendChoices(intro,suggestionChoices());thread.append(intro)}
+  for(const {entry,post} of timeline){
+   if(!entry){
+    const row=document.createElement('article');
+    row.className='conversation-message '+(post.sender_id===user.id&&post.kind==='question'?'user':'assistant');
+    row.dataset.postId=post.id;
+    row.append(window.PaisaSpaceChat.byline(post,user,base));
+    const copy=document.createElement('div');copy.className='message-copy';
+    copy.textContent=post.expense_id?post.merchant+' · '+money(post.amount_minor):post.body;
+    row.append(copy);
+    if(post.expense_id){
+     const link=document.createElement('button');link.type='button';link.className='reply-action';
+     link.textContent='View expense';
+     link.onclick=async()=>{
+      try{await openExpense(post.expense_id,{approvedOnly:true})}
+      catch(error){sync.textContent=error.message}
+     };
+     const actions=document.createElement('div');actions.className='conversation-choices';actions.append(link);row.append(actions);
+    }
+    thread.append(row);continue;
+   }
+   const row=document.createElement('article');row.className='conversation-message '+(entry.role==='user'?'user':'assistant')+' message-'+(entry.kind||'text');row.dataset.messageId=entry.id;
+   const privateReview=['draft','duplicate','resume','saved_review','undo','money_confirm','money_person','error'].includes(entry.kind)
+    ||entry.spaceVisibility==='attachment'||post?.kind==='question'&&post.body.startsWith('Shared a receipt or document with Tara');
+   if(privateReview){
+    const label=document.createElement('div');label.className='shared-chat-private';label.textContent='Only you';row.append(label);
+   }else if(post)row.append(window.PaisaSpaceChat.byline(post,user,base));
+   const text=document.createElement('div');text.className='message-copy';text.textContent=entry.text;if(entry.kind==='insight'&&entry.insight&&window.PaisaChatResponses){
     const latest=entry.id===state.messages.at(-1)?.id&&!busy&&!voiceBusy;
     row.append(window.PaisaChatResponses.renderInsight({
      insight:entry.insight,money,
@@ -120,6 +162,9 @@ window.PaisaChat={async mount({api,base,key,space,people,user,form,composer,mone
        for(const [name,save] of choices)payer.append(actionButton(name,save));
       }
      }
+     if(canSplit&&state.drafts.length===1&&window.PaisaContributions){
+      payer.append(actionButton('Multiple payers',()=>openContributions()));
+     }
      row.append(payer);
      const edit=document.createElement('div');edit.className='draft-tools';
      edit.append(actionButton('Edit details',()=>{message('Tell me what to change, such as “actually 900” or “yesterday”.');input.focus()}),actionButton('Discard',discard));
@@ -139,6 +184,7 @@ window.PaisaChat={async mount({api,base,key,space,people,user,form,composer,mone
    if(entry.kind==='error'&&entry.id===state.messages.at(-1)?.id&&lastRetry)appendChoices(row,[['Try again',()=>lastRetry()],['Edit message',()=>input.focus()]]);
    thread.append(row);
   }
+  if(syncFailed)thread.append(actionButton('Retry chat sync',retrySync,'chip shared-chat-history'));
   if(busy){const thinking=document.createElement('div');thinking.className='assistant-thinking';thinking.setAttribute('role','status');thinking.innerHTML='<span></span><span></span><span></span><small>Working on it</small>';thread.append(thinking)}
   sendButton.disabled=busy||voiceBusy||!canWrite||(!input.value.trim()&&!state.metadata.receiptId&&!documentAttachment);if(voiceControl&&!voiceBusy)voiceButton.disabled=busy||!canWrite;attach.disabled=busy||voiceBusy||!canWrite;input.disabled=!canWrite;
   if(!canWrite)context.textContent='Read-only access';else if(busy)context.textContent='Understanding your message…';else if(state.metadata.editingId)context.textContent='Confirm the correction above';else if(state.drafts.some(d=>!Number(d.amount)))context.textContent='Waiting for amount';else if(state.drafts.length)context.textContent='Type who paid, or choose above';else context.textContent='Enter to send · Shift + Enter for a new line';
@@ -250,33 +296,43 @@ window.PaisaChat={async mount({api,base,key,space,people,user,form,composer,mone
   return true;
  }
  async function correctSaved(){if(!state.drafts[0])return;setBusy(true);lastRetry=correctSaved;try{const d=state.drafts[0];const id=await rpc('correct_expense_context',{expense_id:state.metadata.editingId,batch_key:state.metadata.batchKey,description:d.merchant,amount_minor:Math.round(Number(d.amount)*100),expense_date:d.date,category:d.category||'Other',payer_user:state.metadata.editingPayment?.userId||user.id,payment_source:state.metadata.editingPayment?.source||'member',details:expenseContext(d)});window.pcRefreshNeeded=true;state.metadata.lastSavedIds=[id];state.drafts=[];state.metadata.editingId=null;state.metadata.activePrompt=null;state.metadata.batchKey=crypto.randomUUID();lastRetry=null;message('Corrected. The original remains in history and your totals are updated.','saved',{expenseIds:[id]});}catch(e){message(e.message,'error')}finally{setBusy(false)}}
+ function openContributions(initial){
+  const [draft]=state.drafts;
+  if(!canSplit||!window.PaisaContributions||state.drafts.length!==1||state.metadata.editingId||draft.duplicateOf||!(Number(draft.amount)>0)||draft.currency&&draft.currency!=='INR')return false;
+  window.PaisaContributions.open({
+   description:draft.merchant,amount:Math.round(Number(draft.amount)*100),people,self:user.id,initial,money,
+   onSave:contributions=>saveExpenses({userId:contributions[0].user_id,source:'split',contributions}),
+  });
+  return true;
+ }
  async function saveExpenses(payer){
-  if(!active||!isCurrentUser()||busy)return;setBusy(true);lastRetry=()=>saveExpenses(payer);state.metadata.payer=payer;
-  try{const rows=state.drafts.filter(d=>!d.duplicateOf).map(d=>{if(!Number.isFinite(Number(d.amount))||Number(d.amount)<=0)throw Error('Please enter a positive amount.');return{merchant:d.merchant,amount_minor:Math.round(Number(d.amount)*100),currency:d.currency||'INR',category:d.category||'Other',expense_date:d.date,payer_user_id:payer.userId,payment_source:payer.source,intake_suggestions:expenseContext(d)}});
+  if(!active||!isCurrentUser()||busy){if(payer.contributions)throw Error('This draft is no longer available.');return}setBusy(true);lastRetry=()=>saveExpenses(payer);if(!payer.contributions)state.metadata.payer=payer;
+  try{const rows=state.drafts.filter(d=>!d.duplicateOf).map(d=>{if(!Number.isFinite(Number(d.amount))||Number(d.amount)<=0)throw Error('Please enter a positive amount.');return{merchant:d.merchant,amount_minor:Math.round(Number(d.amount)*100),currency:d.currency||'INR',category:d.category||'Other',expense_date:d.date,payer_user_id:payer.userId,payment_source:payer.source,intake_suggestions:expenseContext(d),...(payer.contributions?{payer_contributions:payer.contributions}:{})}});
    if(!rows.length){discard('Those expenses were already recorded, so I haven’t added them again.');return}
    const result=await rpc('submit_with_receipt',{target_entity:space.id,batch_key:state.metadata.batchKey,items:rows,receipt_id:state.metadata.receiptId||null});
-   const suggestions=state.drafts.filter(d=>d.recurrence&&!d.duplicateOf);window.pcRefreshNeeded=true;state.metadata.lastSavedIds=result.map(e=>e.id);state.drafts=[];state.metadata.activePrompt=null;state.metadata.payer=null;if(payer.source!=='shared_fund')state.metadata.defaultPayer={userId:payer.userId,source:payer.source};state.metadata.batchKey=crypto.randomUUID();delete state.metadata.receiptId;delete state.metadata.receiptName;delete state.metadata.reviewSharedReceipt;delete state.metadata.reviewReceipt;rawReceipt=null;lastRetry=null;
+   const suggestions=state.drafts.filter(d=>d.recurrence&&!d.duplicateOf);window.pcRefreshNeeded=true;state.metadata.lastSavedIds=result.map(e=>e.id);state.drafts=[];state.metadata.activePrompt=null;state.metadata.payer=null;if(payer.source!=='shared_fund'&&!payer.contributions)state.metadata.defaultPayer={userId:payer.userId,source:payer.source};state.metadata.batchKey=crypto.randomUUID();delete state.metadata.receiptId;delete state.metadata.receiptName;delete state.metadata.reviewSharedReceipt;delete state.metadata.reviewReceipt;rawReceipt=null;lastRetry=null;
    const total=result.reduce((n,e)=>n+Number(e.amount_minor),0),payerName=payer.userId===user.id?'You':person(payer.userId)?.display_name||'Member';
    const approved=result.every(e=>e.status==='approved');
-   const payerLabel=payer.source==='shared_fund'?'Paid from shared funds':payer.source==='advance'?payerName+' paid from an advance':payerName+' paid';
-   const receiptSummary={total,approved,payer:payerLabel,items:result.map(e=>({merchant:e.merchant,category:e.category,date:e.expense_date,amount:Number(e.amount_minor)}))};
-   message(`Saved ${money(total)}${result.length>1?' across '+result.length+' expenses':''}. ${payerLabel}.\n${approved?'Approved and included in your spending.':'Sent to an admin for approval.'}`,'saved',{expenseIds:result.map(e=>e.id),receiptSummary});
-   for(const d of suggestions){const expense=result.find(e=>e.merchant===d.merchant);if(expense)message(`${d.merchant} may repeat ${d.recurrence}. Save a reminder?`,'recurrence',{expenseId:expense.id,frequency:d.recurrence})}
+   const savedContributions=result[0]?.payer_contributions;
+   const payerLabel=savedContributions?.length?'Paid by '+savedContributions.length+' people':payer.source==='shared_fund'?'Paid from shared funds':payer.source==='advance'?payerName+' paid from an advance':payerName+' paid';
+   const receiptSummary={total,approved,payer:payerLabel,contributions:savedContributions?.map(part=>({name:part.user_id===user.id?'You':person(part.user_id)?.display_name||'Member',amount:part.amount_minor})),items:result.map(e=>({merchant:e.merchant,category:e.category,date:e.expense_date,amount:Number(e.amount_minor)}))};
+   message(`Saved ${money(total)}${result.length>1?' across '+result.length+' expenses':''}. ${payerLabel}.\n${approved?'Approved and included in your spending.':'Sent to an admin for approval.'}`,'saved',{expenseIds:result.map(e=>e.id),receiptSummary,spaceVisibility:'reply'});
+   for(const d of payer.contributions?[]:suggestions){const expense=result.find(e=>e.merchant===d.merchant);if(expense)message(`${d.merchant} may repeat ${d.recurrence}. Save a reminder?`,'recurrence',{expenseId:expense.id,frequency:d.recurrence})}
    saveState();
-  }catch(e){const hint=/advance balance/i.test(e.message)?' Say “'+(payer.userId===user.id?'I paid out of pocket':person(payer.userId)?.display_name+' paid out of pocket')+'” to use personal money, or record an advance top-up.':/shared funds/i.test(e.message)?' An admin can add funds here by typing “add 1000 to shared fund”.':'';message(e.message+hint+' Your draft is still here.','error')}finally{setBusy(false)}
+  }catch(e){if(payer.contributions)throw e;const hint=/advance balance/i.test(e.message)?' Say “'+(payer.userId===user.id?'I paid out of pocket':person(payer.userId)?.display_name+' paid out of pocket')+'” to use personal money, or record an advance top-up.':/shared funds/i.test(e.message)?' An admin can add funds here by typing “add 1000 to shared fund”.':'';message(e.message+hint+' Your draft is still here.','error')}finally{setBusy(false)}
  }
  function payerFromText(text){const normalized=text.trim().toLowerCase().replace(/[.!]$/,'');if(/^(shared funds?|from (?:the )?shared funds?|paid from (?:the )?shared funds?)$/.test(normalized))return{userId:user.id,source:'shared_fund'};let p;if(/^(me|i paid|i did|my money|paid by me)$/.test(normalized))p=person(user.id);else p=people.find(p=>[p.display_name.toLowerCase(),p.display_name.toLowerCase()+' paid','paid by '+p.display_name.toLowerCase()].includes(normalized));if(!p)return null;return{userId:p.user_id,source:Number(state.metadata.advances?.[p.user_id]||0)>0?'advance':'member'}}
- async function send(text=input.value){
+ async function send(text=input.value,{retry=false}={}){
   text=String(text||'').trim();if(!active||busy||voiceBusy||!isCurrentUser()||(!text&&!state.metadata.receiptId&&!documentAttachment))return;
   if(documentAttachment&&/^(?:cancel|discard|ignore|start over)[.!]?$/i.test(text)){
    documentAttachment.controller.abort();documentAttachment=null;
   }else if(documentAttachment){await readAttachedDocument(text);return}
   if(!canWrite){message('Your role is view-only. Ask an admin if you need to add expenses.');return}
-  voiceStatus.textContent='';input.focus({preventScroll:true});input.value='';input.style.height='';state.metadata.composer='';userMessage(text||'Receipt attached');
+  voiceStatus.textContent='';input.focus({preventScroll:true});input.value='';input.style.height='';state.metadata.composer='';if(!retry)userMessage(text||'Receipt attached',rawReceipt||state.metadata.receiptId||isReceiptText(text)?'attachment':'sent');
   if(/^cancel$/i.test(text)&&state.metadata.moneyDraft){state.metadata.moneyDraft=null;for(const e of state.messages)if(['money_confirm','money_person'].includes(e.kind))e.resolved=true;message('Cancelled the money record. Your expense draft is unchanged.');if(state.drafts.length)await presentDraft();return}
   if(/^(cancel|discard|ignore|start over)[.!]?$/i.test(text)){discard();return}
   if(/^(undo|undo last|undo last expense|undo that)$/i.test(text)){askUndo();return}
-  if(/^(hi|hello|hey|thanks|thank you|okay|ok)[!.]?$/i.test(text)){message(state.drafts.length?'Your draft is still here. Tell me the missing detail, or say “discard”.':'You can add another expense, ask about spending, or attach a receipt.');return}
+  if(/^(hi|hello|hey|thanks|thank you|okay|ok)[!.]?$/i.test(text)){taraReply(state.drafts.length?'Your draft is still here. Tell me the missing detail, or say “discard”.':'You can add another expense, ask about spending, or attach a receipt.');return}
   if(moneyCommand(text))return;
   if(!rawReceipt&&!state.metadata.receiptId){
    const alreadyRecorded=/^(.+?)\s+(?:was |is )?already (?:added|recorded|saved)[.!]?$/i.exec(text);
@@ -287,8 +343,14 @@ window.PaisaChat={async mount({api,base,key,space,people,user,form,composer,mone
    }
    if(await reviewSaved(text))return;
   }
+  if(state.drafts.length===1&&canSplit&&window.PaisaContributions){
+   const split=window.PaisaContributions.parseReply(text,people,user.id);
+   if(split&&openContributions(split))return;
+   if(/^(?:multiple payers?|split (?:the |this )?(?:payment|expense)|split (?:it )?between (?:us|two people))[.!]?$/i.test(text)&&openContributions())return;
+   if(/\b(?:paid|contributed)\b.+\b(?:and|&)\b.+\b(?:paid|contributed)\b/i.test(text)&&openContributions())return;
+  }
   if(state.drafts.length&&!state.drafts.some(d=>!Number(d.amount)||d.duplicateOf)&&!state.metadata.editingId){const payer=payerFromText(text);if(payer){await saveExpenses(payer);return}}
-  setBusy(true);lastRetry=()=>send(text);
+  setBusy(true);lastRetry=()=>send(text,{retry:true});
   try{
    const savedCorrection=state.metadata.editingId||(!state.drafts.length&&state.metadata.lastSavedIds?.length&&/^(actually|correct|change|update|it was|make (?:it|that))\b/i.test(text));
    if(savedCorrection){
@@ -305,18 +367,18 @@ window.PaisaChat={async mount({api,base,key,space,people,user,form,composer,mone
    const result=await api('/functions/v1/expense-intake',{entityId:space.id,today:new Date().toLocaleDateString('en-CA'),message:text,drafts:state.drafts,analysis:state.metadata.analysis||null,...(receiptText?{receiptText}:{}),...image});
    if(!active||!isCurrentUser())return;
    if(result.analysis)state.metadata.analysis=result.analysis;
-   if(result.insight){message(result.reply,'insight',{insight:result.insight});lastRetry=null;return}
-   if(result.transactions||result.budget){message(result.reply,'insight',result.transactions?{transactions:result.transactions}:{budget:result.budget});lastRetry=null;return}
-   if(result.kind==='answer'){delete state.metadata.analysis;message(result.reply);lastRetry=null;return}
-   if(result.kind==='help'){message(result.reply,'help');lastRetry=null;return}
-   if(result.reply&&!result.expenses?.length){message(result.reply);saveState();lastRetry=null;return}
+   if(result.insight){taraReply(result.reply,'insight',{insight:result.insight});lastRetry=null;return}
+   if(result.transactions||result.budget){taraReply(result.reply,'insight',result.transactions?{transactions:result.transactions}:{budget:result.budget});lastRetry=null;return}
+   if(result.kind==='answer'){delete state.metadata.analysis;taraReply(result.reply);lastRetry=null;return}
+   if(result.kind==='help'){taraReply(result.reply,'help');lastRetry=null;return}
+   if(result.reply&&!result.expenses?.length){taraReply(result.reply);saveState();lastRetry=null;return}
    if(!result.expenses?.length){message(result.nextQuestion||'What did you spend on? You can start with “groceries” or attach a receipt.');lastRetry=null;return}
    if(result.draftAction==='replace'&&!state.metadata.editingId){state.metadata.payer=null;state.metadata.batchKey=crypto.randomUUID();delete state.metadata.reviewReceipt}
    state.metadata.reviewReceipt=Boolean(state.metadata.reviewReceipt||image||receiptText||result.expenses.some(e=>draftHasReceipt(e)));
 
    state.drafts=result.expenses.map(e=>({merchant:e.merchant||e.category||'Expense',merchantName:e.merchantName||null,subcategory:e.subcategory||null,note:e.note||null,receipt:e.receipt||null,lineItems:e.lineItems||[],amount:e.amount,currency:e.currency||'INR',date:e.expenseDate||e.date||new Date().toLocaleDateString('en-CA'),category:e.category||'Other',duplicateOf:state.metadata.editingId?null:e.duplicateOf,recurrence:e.recurrence}));
    if(result.payerUserId){let source=result.paymentSource;if(!source){const entries=await rpc('member_advance_balances',{target_entity:space.id});source=Number(entries.find(e=>e.user_id===result.payerUserId)?.balance_minor||0)>0?'advance':'member'}const payer={userId:result.payerUserId,source};if(state.metadata.editingId)state.metadata.editingPayment=payer;else state.metadata.payer=payer}
-   if(!state.metadata.payer&&!state.metadata.editingId&&space.kind==='personal')state.metadata.payer=preferredPayer();
+   if(!state.metadata.payer&&!state.metadata.editingId&&space.kind==='personal'&&!canSplit)state.metadata.payer=preferredPayer();
    rawReceipt=null;lastRetry=null;saveState();
    const complete=state.drafts.every(d=>Number(d.amount)>0&&!d.duplicateOf&&d.currency==='INR');
    if(complete&&state.metadata.payer&&!state.metadata.editingId&&!state.metadata.reviewSharedReceipt&&!state.metadata.reviewReceipt){const payer=state.metadata.payer;setBusy(false);await saveExpenses(payer)}else await presentDraft();
@@ -359,6 +421,7 @@ window.PaisaChat={async mount({api,base,key,space,people,user,form,composer,mone
  }
  async function readAttachedDocument(text){
   const current=documentAttachment;
+  if(!current.reported){current.reported=true;userMessage('Receipt attached','attachment')}
   setBusy(true);
   try{
    if(!current.prepared){
@@ -425,7 +488,7 @@ window.PaisaChat={async mount({api,base,key,space,people,user,form,composer,mone
   }
   if(state.metadata.receiptId){message('Remove the current receipt before adding a file.','error');return}
   documentAttachment?.controller.abort();
-  documentAttachment={file,image,controller:new AbortController(),status:image?'Ready to send to Gemini':'Ready · Send shares receipt text or scan images with Gemini. Text-based statements share redacted details.'};
+  documentAttachment={file,image,controller:new AbortController(),reported:false,status:image?'Ready to send to Gemini':'Ready · Send shares receipt text or scan images with Gemini. Text-based statements share redacted details.'};
   render();
  }
  async function attachReceipt(file,{shared=false,fromPicker=false}={}){
@@ -466,9 +529,29 @@ window.PaisaChat={async mount({api,base,key,space,people,user,form,composer,mone
  voiceControl=window.PaisaVoice.mount({button:voiceButton,input,status:voiceStatus,transcribe:audio=>api('/functions/v1/expense-intake',{entityId:space.id,...audio}),isCurrent:()=>active&&isCurrentUser(),onBusy:value=>{voiceBusy=value;render()}});
  composer.insertBefore(attach,input);composer.append(voiceButton,sendButton,voiceStatus);composer.querySelector('.composer-toolbar').remove();input.placeholder='Message Tara…';
  if(state.drafts.length){const entry={id:crypto.randomUUID(),kind:'resume',role:'assistant',text:'Your unfinished expense is saved. Pick up where you left off.'};state.messages.push(entry);state.metadata.activePrompt=entry.id}
- else if(state.messages.at(-1)?.role==='user'){const previous=state.messages.at(-1).text;lastRetry=()=>send(previous);state.messages.push({id:crypto.randomUUID(),kind:'error',role:'assistant',text:'Your last message wasn’t finished. You can retry it without starting over.'})}
- else if(state.messages.at(-1)?.kind==='error'){const previous=[...state.messages].reverse().find(m=>m.role==='user');if(previous)lastRetry=()=>send(previous.text)}
- render();
- return{attachReceipt,submit:()=>send(),submitText:text=>send(text),flush:saveState,reveal:()=>{followLatest=true;syncViewport();render()},destroy:()=>{active=false;documentAttachment?.controller.abort();receiptLifetime.abort();clearTimeout(timer);cancelAnimationFrame(scrollFrame);cancelAnimationFrame(viewportFrame);viewport?.removeEventListener('resize',syncViewport);window.removeEventListener('resize',syncViewport);window.removeEventListener('paisa-back',nativeBack);voiceControl?.destroy()}};
+ else if(state.messages.at(-1)?.role==='user'){const previous=state.messages.at(-1).text;lastRetry=()=>send(previous,{retry:true});state.messages.push({id:crypto.randomUUID(),kind:'error',role:'assistant',text:'Your last message wasn’t finished. You can retry it without starting over.'})}
+ else if(state.messages.at(-1)?.kind==='error'){const previous=[...state.messages].reverse().find(m=>m.role==='user');if(previous)lastRetry=()=>send(previous.text,{retry:true})}
+ shared=window.PaisaSpaceChat?.mount({api,space,user,isVisible:()=>active&&isCurrentUser()&&surface.classList.contains('chat-active'),onChange:earlier=>{
+  const height=thread.scrollHeight,top=thread.scrollTop;
+  const focused=document.activeElement;
+  const row=thread.contains(focused)?focused.closest('[data-message-id],[data-post-id]'):null;
+  const controls='button,summary,a[href],input,select,textarea,[tabindex]';
+  const index=row?[...row.querySelectorAll(controls)].indexOf(focused):-1;
+  render();
+  if(index>=0&&document.activeElement===document.body){
+   const replacement=[...thread.children].find(node=>row.dataset.messageId
+    ?node.dataset.messageId===row.dataset.messageId:node.dataset.postId===row.dataset.postId);
+   const control=replacement?.querySelectorAll(controls)[index];
+   if(control?.tagName===focused.tagName&&control.textContent===focused.textContent){
+    control.focus({preventScroll:true});
+   }
+  }
+  if(earlier){
+   cancelAnimationFrame(scrollFrame);
+   thread.scrollTop=top+thread.scrollHeight-height;
+  }
+ }});
+ render();shared?.refresh();
+ return{attachReceipt,submit:()=>send(),submitText:text=>send(text),flush:saveState,reveal:()=>{followLatest=true;syncViewport();render();retrySync();shared?.refresh()},destroy:()=>{active=false;window.removeEventListener('online',retrySync);shared?.destroy();documentAttachment?.controller.abort();receiptLifetime.abort();clearTimeout(timer);cancelAnimationFrame(scrollFrame);cancelAnimationFrame(viewportFrame);viewport?.removeEventListener('resize',syncViewport);window.removeEventListener('resize',syncViewport);window.removeEventListener('paisa-back',nativeBack);voiceControl?.destroy()}};
 }};
 })();
