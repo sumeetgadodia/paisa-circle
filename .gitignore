@@ -9,3 +9,5 @@ android/.gradle/
 android/app/build/
 .vercel
 .env*
+
+/dist/vendor/pdfjs/

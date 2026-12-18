@@ -39,3 +39,153 @@
 @media(min-width:640px){#app.app-shell:has(.chat-active){height:calc(100dvh - 40px)}.auth.chat-active:has(.modern-composer){min-height:0;padding-bottom:var(--pc-nav-height)}}
 @media(max-width:360px){.composer-context{display:none}.composer-toolbar .chat-send{margin-left:auto}}
 @media(prefers-reduced-motion:reduce){.assistant-thinking>span{animation:none}.reply-action{transition:none}}
+
+.auth.chat-active .modern-conversation .message-insight {
+  width: min(100%, 516px);
+  max-width: 100%;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid #d8d4e5;
+  border-radius: 17px;
+  box-shadow: 0 5px 18px #30244914;
+  white-space: normal;
+}
+.tara-insight { color: #262238; padding: 17px 18px 14px; }
+.tara-insight-header h3 {
+  margin: 0;
+  font: 600 20px/1.25 'Fraunces', Georgia, serif;
+  color: #30244f;
+}
+.tara-insight-header p, .tara-insight-meta, .tara-insight-empty {
+  margin: 4px 0 0;
+  color: #514963;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.tara-insight-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 3px 10px;
+  margin-top: 14px;
+  padding: 11px 13px;
+  border-radius: 11px;
+  background: #eee9f8;
+  color: #3d3062;
+}
+.tara-insight-summary > :first-child { grid-column: 1/-1; font-size: 12px; font-weight: 700; }
+.tara-insight-summary strong { font-size: clamp(25px, 7vw, 36px); line-height: 1.16; letter-spacing: -.04em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.tara-insight-summary > span:last-child { font-size: 12px; }
+.tara-insight-meta { margin-top: 8px; }
+.tara-insight-comparison { display: flex; flex-direction: column; gap: 2px; font-size: 12px; padding: 8px 0; margin-top: 5px; color: #514963; }
+.tara-insight-comparison strong { font-size: 14px; color: #34294e; }
+.tara-insight-bars { margin: 13px 0 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+.tara-insight-bar-label { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 13px; min-height: 22px; }
+.tara-insight-bar-label strong { font-variant-numeric: tabular-nums; }
+.tara-insight-bar-label button { color: #48376d; border: 0; background: transparent; padding: 3px 6px 3px 0; font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.tara-insight-meter { height: 6px; background: #eeebf4; border-radius: 9px; overflow: hidden; }
+.tara-insight-meter div { height: 100%; background: #7861aa; border-radius: inherit; }
+.tara-insight-actions, .tara-insight-filters { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.tara-insight-filters span { font-size: 11px; padding: 3px 8px; background: #f0edf6; color: #514368; border-radius: 8px; overflow-wrap: anywhere; }
+.tara-insight-actions button { cursor: pointer; min-height: 34px; padding: 4px 10px; color: #493a6c; border: 1px solid #d4cee1; background: #fff; border-radius: 9px; font: 600 12px 'DM Sans', system-ui; }
+.tara-insight button:focus-visible { outline: 2px solid #59458b; outline-offset: 2px; }
+@media (max-width: 360px) { .tara-insight { padding-inline: 13px; } }
+
+.auth.chat-active .modern-conversation .message-expense-receipt {
+  width: min(100%, 430px);
+  max-width: 100%;
+  padding: 14px 15px 12px;
+  border-color: #d7e2d8;
+  border-radius: 15px;
+  white-space: normal;
+}
+.tara-saved-header, .tara-saved-items li {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
+}
+.tara-saved-header h3 { margin: 0; color: #294f46; font: 600 16px/1.3 'Fraunces', Georgia, serif; }
+.tara-saved-status { border-radius: 6px; padding: 2px 7px; background: #e5efea; color: #294f46; font-size: 11px; }
+.tara-saved-total { display: block; margin-top: 5px; font-size: 26px; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.tara-saved-payer { margin: 3px 0 0; font-size: 12px; }
+.tara-saved-items { margin: 9px 0 0; padding: 0; list-style: none; }
+.tara-saved-items li { border-top: 1px solid #e9ece9; padding: 7px 0; }
+.tara-saved-items li div { min-width: 0; overflow-wrap: anywhere; }
+.tara-saved-items li b { flex-shrink: 0; font-size: 13px; font-variant-numeric: tabular-nums; }
+.tara-saved-items li small { display: block; color: #565a65; font-size: 11px; }
+
+.auth.chat-active .modern-conversation .message-expense-review {
+  width: min(100%, 430px);
+  max-width: 100%;
+  padding: 14px 16px 12px;
+  border: 1px solid #dfd9e8;
+  border-radius: 15px;
+  white-space: normal;
+}
+.tara-review h3 { margin: 0; font: 600 17px/1.3 'Fraunces', Georgia, serif; color: #31264b; }
+.tara-review-bill { border-bottom: 1px solid #eeebf2; padding: 10px 0; }
+.tara-review-bill-heading, .tara-review-items li { display: flex; justify-content: space-between; gap: 10px; }
+.tara-review-bill-heading { align-items: baseline; }
+.tara-review-label { min-width: 0; display: grid; gap: 2px; overflow-wrap: anywhere; }
+.tara-review-label > span, .tara-review-meta, .tara-review-count { color: #5a5268; font-size: 12px; }
+.tara-review-bill-heading b { flex-shrink: 0; color: #382b5c; font-size: 21px; line-height: 1.2; letter-spacing: -.025em; font-variant-numeric: tabular-nums; }
+.tara-review-bill .tara-review-meta, .tara-review-count { margin: 3px 0 0; }
+.tara-review .tara-review-warning { margin: 7px 0 0; color: #755122; font-size: 12px; }
+.tara-review-details { margin-top: 6px; font-size: 12px; color: #4e465b; }
+.tara-review-details summary, .review-other-payers summary, .tara-pasted-receipt summary { cursor: pointer; }
+.tara-review-details summary, .review-other-payers summary { min-height: 34px; padding: 6px 2px; color: #51406e; font-weight: 600; }
+.tara-review-details p { margin: 3px 0; font-size: 12px; overflow-wrap: anywhere; }
+.tara-review-note { white-space: pre-wrap; }
+.tara-review-items { margin: 2px 0 8px; padding: 0; list-style: none; max-height: 230px; overflow: auto; }
+.tara-review-items li { padding: 5px 3px; border-bottom: 1px solid #efedf3; overflow-wrap: anywhere; }
+.tara-review-items li strong { flex-shrink: 0; font-variant-numeric: tabular-nums; }
+.tara-review-adjustments { display: grid; grid-template-columns: 1fr auto; gap: 3px 10px; margin: 6px 3px; }
+.tara-review-adjustments dd { margin: 0; text-align: right; }
+.tara-review-match { padding: 3px 0; min-height: 34px; border: 0; background: transparent; color: #58417d; font: inherit; font-size: 12px; text-decoration: underline; cursor: pointer; }
+.review-payer-label { margin: 10px 0 0; font-size: 12px; font-weight: 600; }
+.reply-action.primary-review-action { border-color: #594780; background: #594780; color: white; }
+.reply-action.primary-review-action:hover { background: #453467; }
+.review-other-payers { font-size: 12px; }
+.review-other-payers[open] { flex: 1 1 100%; }
+.review-other-payers .conversation-choices { margin-top: 2px; }
+.tara-pasted-receipt summary { font-weight: 600; }
+.tara-pasted-receipt > div { margin-top: 4px; max-height: 220px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.tara-transactions { list-style: none; padding: 0; margin: 11px 0 0; }
+.tara-transactions li { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; border-top: 1px solid #eeeaf3; padding: 7px 0; }
+.tara-transactions button { border: 0; background: transparent; padding: 2px 0; font: inherit; color: #4a366f; text-align: left; text-decoration: underline; cursor: pointer; overflow-wrap: anywhere; }
+.tara-transactions span { display: block; color: #5b5369; font-size: 11px; }
+.tara-transaction-amount { text-align: right; flex-shrink: 0; }
+.tara-budget-progress { display: block; margin-top: 10px; width: 100%; height: 8px; accent-color: #7861aa; }
+
+.payer-split-dialog .payer-split-heading {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 10px; color: #392d51;
+}
+.payer-split-heading strong { white-space: nowrap; font-size: 19px; }
+.payer-split-fields { display: grid; gap: 9px; margin: 9px 0; }
+.payer-split-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .85fr) 32px; align-items: center; gap: 7px; }
+.payer-split-dialog .payer-split-row select, .payer-split-dialog .payer-split-row input { min-width: 0; min-height: 40px; width: 100%; padding: 7px 8px; }
+.payer-split-dialog .payer-split-remove { min-height: 34px; border: 0; border-radius: 8px; background: #f4edf4; color: #544565; cursor: pointer; }
+.payer-split-dialog .payer-split-remove:disabled { visibility: hidden; }
+.payer-split-dialog .payer-split-remainder { margin: 9px 0 4px; color: #55456b; font-weight: 600; }
+.payer-split-remainder[data-state="done"] { color: #2b614f; }
+.payer-split-remainder[data-state="over"], .payer-split-error { color: #8b4735; }
+.payer-split-error:empty { display: none; }
+.payer-split-actions { display: grid; gap: 6px; }
+.payer-split-dialog .button:disabled { opacity: .55; cursor: default; }
+.tara-saved-contributions { margin: 7px 0; padding: 0; list-style: none; }
+.tara-saved-contributions li { display: flex; justify-content: space-between; gap: 8px; padding: 3px 0; }
+.tara-saved-contributions li strong { white-space: nowrap; }
+
+
+/* Attribution in the existing Tara timeline */
+.shared-chat-author{display:flex;align-items:center;gap:7px;margin-bottom:5px;font:700 12px/1.3 'DM Sans',system-ui;color:#463b5d}
+.shared-chat-label{display:flex;flex-wrap:wrap;align-items:baseline;gap:5px;min-width:0;overflow-wrap:anywhere}
+.shared-chat-author small{font-size:11px;font-weight:400;color:#554b67}
+.shared-chat-recipient{white-space:nowrap}
+.shared-chat-time{margin-left:auto;white-space:nowrap}
+.user .shared-chat-author,.user .shared-chat-author small{color:#fff}
+.shared-chat-avatar{flex:none;width:29px;height:29px;display:grid;place-items:center;overflow:hidden;position:relative;border-radius:50%;font:700 10px/1 system-ui}
+.shared-chat-avatar img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.shared-chat-history{align-self:center;min-height:34px}
+.shared-chat-notice{align-self:center;margin:0;font-size:12px;color:#514765}
+.shared-chat-private{margin-bottom:4px;color:#554b67;font:600 11px/1.3 'DM Sans',system-ui}
+.user .shared-chat-private{color:#fff}

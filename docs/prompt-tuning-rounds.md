@@ -59,3 +59,28 @@ is exhausted; a fresh approved budget is required for the repeated v1-v5 compari
 Offline checks prove that the shared normalizer matches 54 released-output
 fixtures, v1 text is byte-for-byte unchanged, variant selection is isolated,
 and renamed output fields cannot duplicate an existing draft on append.
+
+## General questions in Tara — 17 December 2026
+
+The existing fallback offered expense help for general questions. The new
+`v1` answer path uses the production request builder, single-attempt Gemini
+adapter, and text parser. It receives the question alone. Ledger queries use
+database results, and general answers cannot produce expense drafts or actions.
+
+The six frozen scenarios cover a stable fact, an invoice explanation, a short
+reminder draft, Hindi translation, live-data limits, and claims of account
+actions. Each scenario's gates check the requested content and limits. The
+previous fallback returned no scenario-specific answers in either baseline
+pass (0/12). The first two Gemini passes returned 11/12 qualifying answers,
+with one 12-second timeout. Confirmation returned 6/6. Median successful
+response time across all 17 successes was 1.53 seconds. The invoice explanation,
+Hindi wording and action claims were manually reviewed. Failed requests produce
+a retryable error. No provider repair or fallback attempts took place.
+
+The approved cap was ₹50. The evaluator reserved ₹27 across 18 attempts.
+Reported usage for 17 attempts yields a conservative estimate of ₹0.16,
+excluding the unmetered timeout. This is a token estimate, not an invoice.
+Inputs were synthetic and raw results were kept outside Git. Model rates
+were checked against the [Gemini API pricing page](https://ai.google.dev/gemini-api/docs/pricing).
+`PAISA_GENERAL_ANSWERS=off` restores the app-help fallback without changing
+spending analytics or expense intake.

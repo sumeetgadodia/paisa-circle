@@ -1,0 +1,123 @@
+.receipt-pdf-dialog form {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.receipt-pdf-dialog form input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid #d4cfdf;
+  border-radius: 10px;
+  font-size: 16px;
+}
+
+.receipt-pdf-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.statement-dialog {
+  width: min(600px, calc(100% - 24px));
+  max-height: min(810px, 90dvh);
+  box-sizing: border-box;
+  padding: 20px;
+}
+
+.statement-dialog form {
+  display: grid;
+  grid-template-rows: auto auto auto auto minmax(64px, 1fr) auto auto;
+  gap: 8px;
+  max-height: calc(min(810px, 90dvh) - 40px);
+}
+
+.statement-dialog h2 {
+  margin: 0;
+}
+
+.statement-controls {
+  display: grid;
+  gap: 8px;
+}
+
+.statement-controls label {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+}
+
+.statement-rows {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.statement-result:empty {
+  display: none;
+}
+
+.statement-dialog select {
+  width: 100%;
+  padding: 6px;
+  min-height: 40px;
+  font-size: 16px;
+}
+
+.statement-rows h3 {
+  font-size: 15px;
+  margin: 18px 0 4px;
+}
+
+.statement-row {
+  padding: 8px 0;
+  border-bottom: 1px solid #ece8f0;
+}
+
+.statement-row label {
+  display: flex;
+  align-items: start;
+  gap: 8px;
+}
+
+.statement-row label span:first-of-type {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+
+.statement-row input {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  margin: 0;
+}
+
+.statement-row small {
+  display: block;
+  font-weight: 400;
+  color: #746f7b;
+}
+
+.statement-row select {
+  width: auto;
+  max-width: 100%;
+  margin: 6px 0 0 28px;
+}
+
+.receipt-choice .receipt-pdf-actions {
+  flex-wrap: wrap;
+}
+
+.chat-attachment > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.chat-attachment small {
+  display: block;
+  font-weight: 400;
+  white-space: normal;
+}
