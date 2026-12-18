@@ -1,0 +1,19 @@
+.space-notifications { width: min(calc(100% - 24px), 430px); }
+.space-notification-trigger { margin-inline-start: auto; min-height: 40px; }
+.space-notification-trigger.has-unread::after { content: ""; display: inline-block; margin-inline-start: 5px; width: 7px; height: 7px; border-radius: 50%; background: currentColor; vertical-align: 2px; }
+.space-notification-list { display: grid; gap: 6px; }
+.space-notification-row {
+ display: grid;
+ gap: 3px;
+ padding: 10px;
+ text-align: start;
+ border: 1px solid #e2deeb;
+ border-radius: 10px;
+ color: inherit;
+ background: transparent;
+ font: inherit;
+}
+.space-notification-row small { opacity: .8; }
+.space-notification-settings { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; }
+.space-notification-settings[hidden] { display: none; }
+.notification-linked-post { outline: 2px solid #77649f; outline-offset: 2px; }

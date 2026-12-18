@@ -1,5 +1,7 @@
 (()=>{
 const base=window.PAISA_CONFIG.supabaseUrl,key=window.PAISA_CONFIG.publishableKey;
+const notifications=window.PaisaNotifications;
+let signingOut=false;
 let session=null,phone='';try{session=JSON.parse(localStorage.getItem('pcSession')||'null');if(!session?.access_token||!session?.user?.id)session=null}catch{localStorage.removeItem('pcSession')}
 const esc=s=>String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const glyph=name=>{const paths={house:'m3 10 9-7 9 7v10H3V10Zm6 10v-7h6v7',company:'M4 7h16v14H4V7Zm4 0V3h8v4M4 12h16M10 11v3h4v-3',person:'M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21v-2a8 8 0 0 1 16 0v2',team:'M16 21v-2a5 5 0 0 0-10 0v2M15 4a4 4 0 0 1 0 8M20 21v-2a5 5 0 0 0-3-4M13 8a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z',chevron:'m8 10 4 4 4-4',arrow:'m9 5 7 7-7 7',plus:'M12 5v14M5 12h14',check:'m5 12 4 4L19 6',receipt:'M5 3h14v18l-3-2-4 2-4-2-3 2V3Zm4 5h6M9 12h6',bag:'M4 7h16l-2 14H6L4 7Zm4 0V6a4 4 0 0 1 8 0v1',travel:'m3 12 18-8-8 18-2-9-8-1Z',clock:'M12 8v5l3 2M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0Z'};return `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[name]||paths.receipt}"/></svg>`};
@@ -13,14 +15,16 @@ async function api(path,body,method='POST',retry=true){
  try{const r=await fetch(base+path,{method,signal:controller.signal,headers:{apikey:key,'Content-Type':'application/json',Authorization:'Bearer '+(session?.access_token||key),Prefer:path.includes('chat_sessions')?'return=representation,resolution=merge-duplicates':'return=representation'},...(body?{body:JSON.stringify(body)}:{})});const text=await r.text();const data=text?JSON.parse(text):null;if(r.status===401&&session&&retry&&!path.startsWith('/auth/')){await refreshSession();return originalApi(path,body,method,false)}if(!r.ok)throw Error(data?.msg||data?.message||data?.error_description||data?.error||'Request failed');return data}
  catch(e){if(e.name==='AbortError')throw Error('This is taking too long. Your message is still here — please retry.');throw e}finally{clearTimeout(timer)}
 }
-function page(title,content){window.pcReceiptShareDestroy?.();window.pcFlowDestroy?.();window.pcHomeVoiceDestroy?.();window.pcChatDestroy?.();window.pcNativeBackDestroy?.();document.querySelector('#app').innerHTML=`<section class="auth"><div class="brand"><img class="paisapulse-logo" src="assets/paisapulse-logo-indigo.png" width="2172" height="724" alt="PaisaPulse"></div><h1>${title}</h1><p>Every expense, in one clear place.</p><form id="account-form" class="auth-card">${content}<p id="account-error" role="alert" style="color:#bd4a43"></p></form></section>`;document.querySelector('#account-form').onsubmit=async e=>{e.preventDefault();const b=e.target.querySelector('button[type=submit]');if(b)b.disabled=true;try{await action(new FormData(e.target))}catch(err){const error=document.querySelector('#account-error');if(error){error.textContent=err.fieldHandled?'':err.message;if(!err.fieldHandled){error.tabIndex=-1;error.focus({preventScroll:true});error.scrollIntoView({block:'nearest'})}}}finally{if(b)b.disabled=false}}}
+function page(title,content){window.pcNotificationsDestroy?.();window.pcReceiptShareDestroy?.();window.pcFlowDestroy?.();window.pcHomeVoiceDestroy?.();window.pcChatDestroy?.();window.pcNativeBackDestroy?.();document.querySelector('#app').innerHTML=`<section class="auth"><div class="brand"><img class="paisapulse-logo" src="assets/paisapulse-logo-indigo.png" width="2172" height="724" alt="PaisaPulse"></div><h1>${title}</h1><p>Every expense, in one clear place.</p><form id="account-form" class="auth-card">${content}<p id="account-error" role="alert" style="color:#bd4a43"></p></form></section>`;document.querySelector('#account-form').onsubmit=async e=>{e.preventDefault();const b=e.target.querySelector('button[type=submit]');if(b)b.disabled=true;try{await action(new FormData(e.target))}catch(err){const error=document.querySelector('#account-error');if(error){error.textContent=err.fieldHandled?'':err.message;if(!err.fieldHandled){error.tabIndex=-1;error.focus({preventScroll:true});error.scrollIntoView({block:'nearest'})}}}finally{if(b)b.disabled=false}}}
 async function signout(){
+ signingOut=true;
  const button=document.querySelector('#account-signout');
  if(button){button.disabled=true;button.textContent='Signing out…'}
+ try{await notifications.signout(api)}catch{/* Phone alerts are disabled locally first. */}
  try{await window.pcChatFlush?.();await fetch(base+'/auth/v1/logout',{method:'POST',signal:AbortSignal.timeout(5000),headers:{apikey:key,Authorization:'Bearer '+session.access_token}})}catch{/* Clear this device even when the local server is unreachable. */}
  localStorage.removeItem('pcSession');
  localStorage.removeItem('pcOnboarded');
- session=null;phone='';onboardingDraft={name:'',space:'',kind:'',purpose:'everyday',goal:'Understand where money goes',startDate:'',endDate:'',invites:[],inviteEntry:''};budgetDraft={frequency:'monthly',amount:''};signin();
+ session=null;signingOut=false;phone='';onboardingDraft={name:'',space:'',kind:'',purpose:'everyday',goal:'Understand where money goes',startDate:'',endDate:'',invites:[],inviteEntry:''};budgetDraft={frequency:'monthly',amount:''};signin();
 }
 const originalPage=page;
 page=function(title,content){
@@ -106,6 +110,12 @@ api=async function(path,body,method='POST'){
 function expenseDate(line){const date=new Date();const iso=line.match(/\b(\d{4}-\d{2}-\d{2})\b/);if(iso){const parsed=new Date(iso[1]+'T12:00:00');if(Number.isNaN(parsed.getTime())||parsed.toISOString().slice(0,10)!==iso[1])throw Error('Invalid expense date. Use YYYY-MM-DD.');return iso[1]}const ago=line.match(/\b(\d+) days? ago\b/i);if(/day before yesterday/i.test(line))date.setDate(date.getDate()-2);else if(/yesterday/i.test(line))date.setDate(date.getDate()-1);else if(ago)date.setDate(date.getDate()-Number(ago[1]));return [date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-')}
 const renderLanding=async function(preferredView){
  const [spaces,myInvites,profile]=await Promise.all([api('/rest/v1/entities?select=*',null,'GET'),api('/rest/v1/rpc/my_invitations',{}),api('/rest/v1/profiles?id=eq.'+session.user.id+'&select=display_name',null,'GET')]);
+ const target=notifications.pending();
+ const targetSpace=target&&spaces.find(entry=>entry.id===target.space);
+ if(target&&!targetSpace){
+  notifications.clear(target);
+  requestAnimationFrame(notifications.unavailable);
+ }
  if(!spaces.length&&myInvites.length){
   if(!profile[0]?.display_name?.trim()){
    page('What should we call you?', '<div class="flow-fields"><label for="invite-profile-name">Your name</label><input id="invite-profile-name" name="name" autocomplete="given-name" required maxlength="80" placeholder="e.g. Sumeet" enterkeyhint="next"></div><div class="flow-actions"><button type="submit" class="button">Continue</button></div>');
@@ -118,7 +128,7 @@ const renderLanding=async function(preferredView){
   document.querySelectorAll('[data-invite]').forEach(button=>button.onclick=async()=>{const buttons=[...document.querySelectorAll('#account-form button')];buttons.forEach(b=>b.disabled=true);try{const id=await api('/rest/v1/rpc/respond_invitation',{invitation_id:button.dataset.invite,accept:button.dataset.accept==='true'});if(button.dataset.accept==='true')localStorage.setItem('pcActiveSpace',id);await landing()}catch(error){document.querySelector('#account-error').textContent=error.message;buttons.forEach(b=>b.disabled=false)}});return;
  }
  if(!spaces.length)return onboarding();
- const space=spaces.find(x=>x.id===localStorage.getItem('pcActiveSpace'))||spaces[0];
+ const space=targetSpace||spaces.find(x=>x.id===localStorage.getItem('pcActiveSpace'))||spaces[0];
  localStorage.setItem('pcActiveSpace',space.id);
  const [people,snapshot]=await Promise.all([api('/rest/v1/rpc/space_people',{target_entity:space.id}),api('/rest/v1/rpc/space_snapshot',{target_entity:space.id})]);
  const fundBalance=Number(snapshot.fund_balance_minor);
@@ -220,6 +230,9 @@ const renderLanding=async function(preferredView){
  window.pcHome=()=>landing('home').catch(error=>alert(error.message));
  navigation.querySelector('[data-view=home]').onclick=window.pcHome;
  action=chat.submit;
+ window.pcNotificationsDestroy=notifications.mount({topbar,api,space,account:chatUserId,open:openPendingNotification,
+  isCurrent:()=>!signingOut&&session?.user?.id===chatUserId&&topbar.isConnected
+ });
  window.pcReceiptShareDestroy=window.PaisaReceiptShare?.mount({
   userId:chatUserId,
   spaceId:space.id,
@@ -238,8 +251,38 @@ const renderLanding=async function(preferredView){
   openChat:()=>{openView('chat');chat.reveal()},
   attach:file=>chat.attachReceipt(file,{shared:true})
  });
+ if(targetSpace&&notifications.isPending(target)&&session?.user?.id===chatUserId){
+  try{
+   const resolved=await api('/rest/v1/rpc/resolve_space_notification_target',{
+    space_id:space.id,target_kind:target.kind,item_id:target.id
+   });
+   if(!notifications.isPending(target)||session?.user?.id!==chatUserId||signingOut)return;
+   notifications.clear(target);
+   if(!resolved){notifications.unavailable();return}
+   if(target.notice)api('/rest/v1/rpc/read_space_notification',{notification:target.notice}).catch(()=>{});
+   if(target.kind==='message'){
+    openView('chat');
+    await chat.openLinkedPost(target.id);
+   }else{
+    openView(target.kind==='approval'&&resolved==='pending'?'approvals':'activity');
+    const opened=await workflows.expenseDetail(target.id);
+    if(!opened)notifications.unavailable();
+   }
+  }catch{
+   notifications.clear(target);
+   notifications.unavailable();
+  }
+ }
 };
 let landingRequest=null;
 landing=function(preferredView){if(landingRequest)return landingRequest;const root=document.querySelector('#app');root.classList.add('is-hydrating');root.setAttribute('aria-busy','true');landingRequest=renderLanding(preferredView).finally(()=>{root.classList.remove('is-hydrating');root.removeAttribute('aria-busy');landingRequest=null;requestAnimationFrame(()=>root.querySelector('.chat-active #first-expenses')?.focus({preventScroll:true}))});return landingRequest};
+async function openPendingNotification(){
+ if(!session||signingOut)return;
+ try{
+  await landingRequest;
+  if(session&&!signingOut&&notifications.pending())await landing();
+ }catch{notifications.unavailable()}
+}
+notifications.bindNative(openPendingNotification);
 session?landing().catch(error=>{page('Let’s reconnect.',`<p>${esc(error.message)}</p><button type="submit" class="button">Try again</button><button type="button" class="setup-back" id="retry-signin">Back to sign in</button>`);action=landing;document.querySelector('#retry-signin').onclick=signout}):signin();
 })();

@@ -68,11 +68,16 @@ window.PaisaChat={async mount({api,base,key,space,people,user,form,composer,mone
   ['Daily average','Daily average spending this week'],
  ];
  const suggestionChoices=()=>suggestions.map(([label,query])=>[label,()=>send(query)]);
+ let linkedPost=null;
  function render(){
   if(!active)return;const nearBottom=followLatest||thread.scrollHeight-thread.clientHeight-thread.scrollTop<100;const previous=thread.scrollTop;
   const timeline=shared?.timeline(state.messages)||state.messages.map(entry=>({entry}));
   thread.replaceChildren();
+  if(linkedPost)thread.append(actionButton('Latest messages',()=>{
+   linkedPost=null;followLatest=true;shared.latest();
+  },'chip shared-chat-history'));
   if(shared?.more){
+
    const older=actionButton('Older messages',()=>shared.earlier(),'chip shared-chat-history');
    thread.append(older);
   }
@@ -99,6 +104,7 @@ window.PaisaChat={async mount({api,base,key,space,people,user,form,composer,mone
      };
      const actions=document.createElement('div');actions.className='conversation-choices';actions.append(link);row.append(actions);
     }
+    if(post.id===linkedPost){row.dataset.linkedPost='true';row.classList.add('notification-linked-post')}
     thread.append(row);continue;
    }
    const row=document.createElement('article');row.className='conversation-message '+(entry.role==='user'?'user':'assistant')+' message-'+(entry.kind||'text');row.dataset.messageId=entry.id;
@@ -182,6 +188,7 @@ window.PaisaChat={async mount({api,base,key,space,people,user,form,composer,mone
    if(entry.kind==='money_person'&&!entry.resolved)appendChoices(row,people.map(p=>[p.display_name,()=>{entry.resolved=true;stageMoney({...entry.command,targetUser:p.user_id})}]));
    if(entry.kind==='money_confirm'&&!entry.resolved)appendChoices(row,[['Confirm record',()=>recordMoney(entry)],['Cancel',()=>{entry.resolved=true;state.metadata.moneyDraft=null;message('Cancelled. No money record was changed.')}]]);
    if(entry.kind==='error'&&entry.id===state.messages.at(-1)?.id&&lastRetry)appendChoices(row,[['Try again',()=>lastRetry()],['Edit message',()=>input.focus()]]);
+   if(post&&post.id===linkedPost){row.dataset.linkedPost='true';row.classList.add('notification-linked-post')}
    thread.append(row);
   }
   if(syncFailed)thread.append(actionButton('Retry chat sync',retrySync,'chip shared-chat-history'));
@@ -190,7 +197,7 @@ window.PaisaChat={async mount({api,base,key,space,people,user,form,composer,mone
   if(!canWrite)context.textContent='Read-only access';else if(busy)context.textContent='Understanding your message…';else if(state.metadata.editingId)context.textContent='Confirm the correction above';else if(state.drafts.some(d=>!Number(d.amount)))context.textContent='Waiting for amount';else if(state.drafts.length)context.textContent='Type who paid, or choose above';else context.textContent='Enter to send · Shift + Enter for a new line';
   input.placeholder=state.metadata.editingId?'Anything else to change?':state.drafts.some(d=>!Number(d.amount))?'How much was it?':state.drafts.length?(state.metadata.payer||preferredPayer()?'Tell Tara what to change…':'Who paid?'):'Log an expense or ask Tara…';
   cancelAnimationFrame(scrollFrame);
-  if(nearBottom){followLatest=true;scrollFrame=requestAnimationFrame(()=>{if(active)thread.scrollTop=thread.scrollHeight});newReply.hidden=true}else{thread.scrollTop=previous;newReply.hidden=false}
+  if(nearBottom&&!linkedPost){followLatest=true;scrollFrame=requestAnimationFrame(()=>{if(active)thread.scrollTop=thread.scrollHeight});newReply.hidden=true}else{thread.scrollTop=previous;newReply.hidden=false}
   const receiptName=state.metadata.receiptName;
   attachment.hidden=!state.metadata.receiptId&&!documentAttachment;
   if(!attachment.hidden){
@@ -552,6 +559,17 @@ window.PaisaChat={async mount({api,base,key,space,people,user,form,composer,mone
   }
  }});
  render();shared?.refresh();
- return{attachReceipt,submit:()=>send(),submitText:text=>send(text),flush:saveState,reveal:()=>{followLatest=true;syncViewport();render();retrySync();shared?.refresh()},destroy:()=>{active=false;window.removeEventListener('online',retrySync);shared?.destroy();documentAttachment?.controller.abort();receiptLifetime.abort();clearTimeout(timer);cancelAnimationFrame(scrollFrame);cancelAnimationFrame(viewportFrame);viewport?.removeEventListener('resize',syncViewport);window.removeEventListener('resize',syncViewport);window.removeEventListener('paisa-back',nativeBack);voiceControl?.destroy()}};
+ async function openLinkedPost(id){
+  cancelAnimationFrame(scrollFrame);cancelAnimationFrame(viewportFrame);
+  followLatest=false;linkedPost=id;
+  try{
+   await shared.openLinked(id);
+   requestAnimationFrame(()=>thread.querySelector('[data-linked-post]')?.scrollIntoView({block:'center'}));
+  }catch(error){
+   linkedPost=null;shared?.latest();
+   throw error;
+  }
+ }
+ return{attachReceipt,openLinkedPost,submit:()=>send(),submitText:text=>send(text),flush:saveState,reveal:()=>{followLatest=true;syncViewport();render();retrySync();shared?.refresh()},destroy:()=>{active=false;window.removeEventListener('online',retrySync);shared?.destroy();documentAttachment?.controller.abort();receiptLifetime.abort();clearTimeout(timer);cancelAnimationFrame(scrollFrame);cancelAnimationFrame(viewportFrame);viewport?.removeEventListener('resize',syncViewport);window.removeEventListener('resize',syncViewport);window.removeEventListener('paisa-back',nativeBack);voiceControl?.destroy()}};
 }};
 })();

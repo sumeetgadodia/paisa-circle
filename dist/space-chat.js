@@ -65,13 +65,14 @@ window.PaisaSpaceChat={
   return byline;
  },
  mount({api,space,user,isVisible,onChange}){
-  let active=true,loading=false,posts=[],older=[],more=false,problem=false;
+  let active=true,loading=false,posts=[],older=[],more=false,problem=false,revision=0,linked=false;
   async function load(before=null){
    if(!active||loading||!isVisible())return;
+   const request=++revision;
    loading=true;
    try{
     const result=await api('/rest/v1/rpc/space_conversation',{target_entity:space.id,before_post:before});
-    if(!active||!Array.isArray(result))return;
+    if(!active||request!==revision||!Array.isArray(result))return;
     const batch=result.slice(0,50).reverse();
     const next=before?[...batch,...posts]:batch;
     if(before){
@@ -88,12 +89,12 @@ window.PaisaSpaceChat={
      onChange(Boolean(before));
     }
    }catch{
-    if(active&&(!problem||posts.length)){
+    if(active&&request===revision&&(!problem||posts.length)){
      posts=[];older=[];more=false;problem=true;onChange(false);
     }
-   }finally{loading=false}
+   }finally{if(request===revision)loading=false}
   }
-  const refresh=()=>{if(!document.hidden)load()};
+  const refresh=()=>{if(!document.hidden&&!linked)load()};
   const interval=setInterval(refresh,4000);
   document.addEventListener('visibilitychange',refresh);
   return {
@@ -116,6 +117,23 @@ window.PaisaSpaceChat={
    get more(){return more},
    get problem(){return problem},
    refresh,
+   async openLinked(id){
+    const request=++revision;
+    linked=true;loading=true;
+    try{
+     const result=await api('/rest/v1/rpc/space_conversation',{
+      target_entity:space.id,before_post:String(BigInt(id)+1n)
+     });
+     if(!active||request!==revision||!result.some(post=>post.id===id))throw Error('This message is unavailable.');
+     posts=result.slice(0,50).reverse();older=[];more=result.length>50;problem=false;
+     onChange(false);
+    }finally{if(request===revision)loading=false}
+   },
+   latest(){
+    revision++;linked=false;loading=false;posts=[];older=[];more=false;
+    onChange(false);
+    return load();
+   },
    earlier(){if(more&&posts.length)load(posts[0].id)},
    destroy(){active=false;clearInterval(interval);document.removeEventListener('visibilitychange',refresh)}
   };
