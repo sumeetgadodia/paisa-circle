@@ -6,6 +6,7 @@
   expense_approved:'Your expense was approved',expense_declined:'Your expense was declined',
   message:'New space message'
  };
+ const bell='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9m-8 12a2 2 0 0 0 4 0"/></svg>';
  const pendingKey='pcPendingNotification';
  const bridge=()=>window.Capacitor?.Plugins?.PaisaNotifications;
  let onNativeResume=()=>{};
@@ -73,7 +74,9 @@
   const trigger=document.createElement('button');
   trigger.type='button';
   trigger.className='chip space-notification-trigger';
-  trigger.textContent='Alerts';
+  trigger.innerHTML=bell;
+  trigger.title='Alerts';
+  trigger.setAttribute('aria-label','Alerts');
   trigger.setAttribute('aria-haspopup','dialog');
   const dialog=document.createElement('dialog');
   dialog.className='space-dialog space-notifications';
@@ -90,16 +93,35 @@
    more.disabled=true;
    status.textContent='Loading alerts…';
    try{
-    const rows=await rpc(api,'my_space_notifications',{before_id:append?cursor:null});
+    const rows=await rpc(api,'my_space_notification_details',{before_id:append?cursor:null});
     if(!dialog.open)return;
     if(!append)list.replaceChildren();
     for(const entry of rows){
      const button=document.createElement('button'),title=document.createElement('strong'),detail=document.createElement('small');
      button.type='button';
      button.className='space-notification-row';
-     title.textContent=(entry.read_at?'':'Unread · ')+labels[entry.kind];
+     button.classList.toggle('is-unread',!entry.read_at);
+     title.textContent=entry.kind==='message'&&entry.actor_name
+      ?entry.actor_name+' sent a message':labels[entry.kind];
+     if(!entry.read_at){
+      const unread=document.createElement('span');
+      unread.className='space-notification-unread';
+      unread.textContent='Unread';
+      title.append(unread);
+     }
      detail.textContent=entry.space_name+' · '+format.format(new Date(entry.created_at));
-     button.append(title,detail);
+     button.append(title);
+     if(entry.preview){
+      const preview=document.createElement('span');
+      preview.className='space-notification-preview';
+      preview.textContent=entry.preview;
+      if(entry.amount_minor!=null&&entry.currency){
+       const amount=new Intl.NumberFormat('en-IN',{style:'currency',currency:entry.currency}).format(Number(entry.amount_minor)/100);
+       preview.append(' · '+amount);
+      }
+      button.append(preview);
+     }
+     button.append(detail);
      button.onclick=async()=>{
       const kind=entry.kind==='message'?'message':entry.kind==='approval_needed'?'approval':
        entry.kind==='expense_saved'?'expense':'decision';

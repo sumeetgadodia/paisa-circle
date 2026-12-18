@@ -28,6 +28,7 @@ begin
   perform public.register_notification_device(owner_token, 'android');
 
   perform set_config('request.jwt.claim.sub', member_id::text, true);
+  update public.profiles set display_name = 'Fixture member' where id = member_id;
   perform public.register_notification_device(fixture_token, 'android');
   perform set_config('request.jwt.claim.sub', outsider_id::text, true);
   other_space := public.create_entity('Other space', 'personal');
@@ -71,6 +72,19 @@ begin
     raise exception 'Only the live shared message should create inbox alerts, once per recipient';
   end if;
 
+  update public.chat_sessions set messages = messages || '[
+    {"id":"fixture-legacy-message","role":"user","text":"Legacy client turn"},
+    {"id":"fixture-legacy-private","role":"assistant","text":"Unmarked draft review"}
+  ]'::jsonb where entity_id=space_id and user_id=member_id;
+  update public.chat_sessions set messages=messages where entity_id=space_id and user_id=member_id;
+  if not exists(select 1 from public.space_posts where entity_id=space_id
+      and source_id='tara:fixture-legacy-message' and sent_at is not null)
+    or exists(select 1 from public.space_posts where entity_id=space_id
+      and source_id='tara:fixture-legacy-private')
+    or (select count(*) from public.space_notifications where entity_id=space_id and kind='message') <> 4 then
+    raise exception 'An older client must share the sent user turn exactly once and keep its draft response private';
+  end if;
+
   perform public.set_space_notification_muted(space_id, true);
   if exists(select 1 from public.notification_deliveries where token=fixture_token) then
     raise exception 'Muting did not cancel queued push';
@@ -109,12 +123,19 @@ begin
     raise exception 'Unread inbox indicator is missing';
   end if;
   select id into strict notice from public.my_space_notifications() where post_id=message_id::text;
+  if not exists(select 1 from public.my_space_notification_details()
+    where id=notice and actor_name='Fixture member' and preview='Is the cab booked?')
+    or not exists(select 1 from public.my_space_notification_details()
+    where expense_id=pending and preview='Hotel' and amount_minor=10025) then
+    raise exception 'Inbox is missing the authorized sender, preview, or expense total';
+  end if;
   perform public.read_space_notification(notice::bigint);
   if not exists(select 1 from public.my_space_notifications() where id=notice and read_at is not null) then
     raise exception 'Inbox could not mark its own alert as read';
   end if;
   perform set_config('request.jwt.claim.sub',outsider_id::text,true);
   if public.has_unread_space_notifications() or exists(select 1 from public.my_space_notifications())
+    or exists(select 1 from public.my_space_notification_details())
     or public.resolve_space_notification_target(space_id,'message',message_id::text) is not null then
     raise exception 'Notification metadata leaked outside the space';
   end if;

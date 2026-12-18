@@ -1,6 +1,6 @@
 .space-notifications { width: min(calc(100% - 24px), 430px); }
-.space-notification-trigger { margin-inline-start: auto; min-height: 40px; }
-.space-notification-trigger.has-unread::after { content: ""; display: inline-block; margin-inline-start: 5px; width: 7px; height: 7px; border-radius: 50%; background: currentColor; vertical-align: 2px; }
+.space-notification-trigger { position: relative; display: grid; place-items: center; flex: 0 0 42px; width: 42px; min-height: 42px; padding: 0; margin-inline-start: auto; }
+.space-notification-trigger.has-unread::after { content: ""; position: absolute; top: 7px; right: 7px; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
 .space-notification-list { display: grid; gap: 6px; }
 .space-notification-row {
  display: grid;
@@ -13,6 +13,10 @@
  background: transparent;
  font: inherit;
 }
+.space-notification-row.is-unread { background: #f4effa; }
+.space-notification-row strong { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.space-notification-unread { color: #5d4180; font-size: .72rem; font-weight: 600; }
+.space-notification-preview { overflow-wrap: anywhere; }
 .space-notification-row small { opacity: .8; }
 .space-notification-settings { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; }
 .space-notification-settings[hidden] { display: none; }
