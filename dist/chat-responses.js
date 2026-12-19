@@ -98,9 +98,8 @@
   function renderSaved({ receipt, money, dateLabel }) {
     const card = node('section', 'tara-saved');
     const heading = node('div', 'tara-saved-header');
-    heading.append(node('h3', '', 'Expense recorded'), node('span', 'tara-saved-status', receipt.approved ? 'Approved' : 'Awaiting approval'));
-    card.append(heading, node('strong', 'tara-saved-total', money(receipt.total)));
-    card.append(node('p', 'tara-saved-payer', receipt.payer));
+    heading.append(node('h3', '', receipt.items.length === 1 ? receipt.items[0].merchant : receipt.items.length + ' expenses added'), node('strong', 'tara-saved-total', money(receipt.total)));
+    card.append(heading, node('p', 'tara-saved-payer', 'Added to Activity · ' + (receipt.approved ? 'approved' : 'waiting for admin review') + ' · ' + receipt.payer));
     if (receipt.contributions?.length) {
       const payments = node('ul', 'tara-saved-contributions');
       for (const part of receipt.contributions) {
@@ -111,7 +110,7 @@
       card.append(payments);
     }
     const rows = node('ul', 'tara-saved-items');
-    for (const item of receipt.items.slice(0, 6)) {
+    for (const item of receipt.items.length === 1 ? [] : receipt.items.slice(0, 6)) {
       const row = node('li');
       const label = node('div');
       label.append(node('strong', '', item.merchant), node('small', '', item.category + ' · ' + dateLabel(item.date)));
