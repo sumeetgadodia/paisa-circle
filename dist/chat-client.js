@@ -61,6 +61,7 @@ window.PaisaChat={async mount({api,base,key,space,people,user,form,composer,mone
   return message(text,kind,{...extra,spaceVisibility:state.metadata.receiptId||state.drafts.length&&kind==='text'?'private':'reply'});
  }
  function actionButton(label,fn,style='reply-action'){const button=document.createElement('button');button.type='button';button.className=style;button.textContent=label;button.disabled=busy||voiceBusy;button.onclick=async()=>{if(busy||voiceBusy)return;try{await fn()}catch(error){message(error.message,'error')}};return button}
+ function iconAction(label,path,fn){const button=actionButton(label,fn,'reply-action chat-icon-action');button.innerHTML=icon(path);button.setAttribute('aria-label',label);button.title=label;return button}
  function appendChoices(node,options){const choices=document.createElement('div');choices.className='conversation-choices';for(const [label,fn]of options)choices.append(actionButton(label,fn));node.append(choices)}
  const suggestions=[
   ['This month’s spending','Spending summary this month'],
@@ -173,7 +174,7 @@ window.PaisaChat={async mount({api,base,key,space,people,user,form,composer,mone
      }
      row.append(payer);
      const edit=document.createElement('div');edit.className='draft-tools';
-     edit.append(actionButton('Edit details',()=>{message('Tell me what to change, such as “actually 900” or “yesterday”.');input.focus()}),actionButton('Discard',discard));
+     edit.append(iconAction('Edit draft','M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L9 17l-4 1 1-4Z',()=>{message('Tell me what to change, such as “actually 900” or “yesterday”.');input.focus()}),actionButton('Discard',discard));
      row.append(edit);
     }
    }
@@ -181,7 +182,14 @@ window.PaisaChat={async mount({api,base,key,space,people,user,form,composer,mone
    if(entry.kind==='saved_review'&&entry.id===state.metadata.activePrompt){
     appendChoices(row,entry.choices.map(({id,label})=>[label,()=>openExpense(id)]));
    }
-   if(entry.kind==='saved'){const ids=entry.expenseIds||[];const choices=[['View expense',()=>openExpense(ids[0])]];if(ids.some(id=>state.metadata.lastSavedIds?.includes(id)))choices.push(['Undo',askUndo]);appendChoices(row,choices)}
+   if(entry.kind==='saved'&&entry.expenseIds?.length){
+    const actions=document.createElement('div');actions.className='conversation-choices saved-actions';
+    actions.append(iconAction('View expense','M4 7h16M4 12h16M4 17h10',()=>openExpense(entry.expenseIds[0])));
+    if(admin||!entry.receiptSummary?.approved)actions.append(iconAction('Edit expense','M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L9 17l-4 1 1-4Z',()=>openExpense(entry.expenseIds[0],{edit:true})));
+    if(entry.expenseIds.some(id=>state.metadata.lastSavedIds?.includes(id)))actions.append(iconAction('Undo expense','M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-2',askUndo));
+    const savedHeader=row.querySelector('.tara-saved-header');
+    if(savedHeader)savedHeader.append(actions);else row.append(actions);
+   }
    if(entry.kind==='undo'&&entry.id===state.metadata.activePrompt)appendChoices(row,[['Undo entry',undo],['Keep it',()=>{state.metadata.activePrompt=null;message('Kept your expense.')}]]);
    if(entry.kind==='recurrence'&&!entry.resolved)appendChoices(row,[[`Mark ${entry.frequency}`,()=>setRecurrence(entry,true)],['One-off',()=>setRecurrence(entry,false)]]);
    if(entry.kind==='resume'&&entry.id===state.metadata.activePrompt)appendChoices(row,[['Continue draft',presentDraft],['Discard',discard]]);
@@ -323,7 +331,7 @@ window.PaisaChat={async mount({api,base,key,space,people,user,form,composer,mone
    const savedContributions=result[0]?.payer_contributions;
    const payerLabel=savedContributions?.length?'Paid by '+savedContributions.length+' people':payer.source==='shared_fund'?'Paid from shared funds':payer.source==='advance'?payerName+' paid from an advance':payerName+' paid';
    const receiptSummary={total,approved,payer:payerLabel,contributions:savedContributions?.map(part=>({name:part.user_id===user.id?'You':person(part.user_id)?.display_name||'Member',amount:part.amount_minor})),items:result.map(e=>({merchant:e.merchant,category:e.category,date:e.expense_date,amount:Number(e.amount_minor)}))};
-   message(`Saved ${money(total)}${result.length>1?' across '+result.length+' expenses':''}. ${payerLabel}.\n${approved?'Approved and included in your spending.':'Sent to an admin for approval.'}`,'saved',{expenseIds:result.map(e=>e.id),receiptSummary,spaceVisibility:'reply'});
+   message(`Added to Activity: ${money(total)}${result.length>1?' across '+result.length+' expenses':''}. ${approved?'Approved.':'Waiting for admin review.'}`,'saved',{expenseIds:result.map(e=>e.id),receiptSummary,spaceVisibility:'reply'});
    for(const d of payer.contributions?[]:suggestions){const expense=result.find(e=>e.merchant===d.merchant);if(expense)message(`${d.merchant} may repeat ${d.recurrence}. Save a reminder?`,'recurrence',{expenseId:expense.id,frequency:d.recurrence})}
    saveState();
   }catch(e){if(payer.contributions)throw e;const hint=/advance balance/i.test(e.message)?' Say “'+(payer.userId===user.id?'I paid out of pocket':person(payer.userId)?.display_name+' paid out of pocket')+'” to use personal money, or record an advance top-up.':/shared funds/i.test(e.message)?' An admin can add funds here by typing “add 1000 to shared fund”.':'';message(e.message+hint+' Your draft is still here.','error')}finally{setBusy(false)}
@@ -388,7 +396,12 @@ window.PaisaChat={async mount({api,base,key,space,people,user,form,composer,mone
    if(!state.metadata.payer&&!state.metadata.editingId&&space.kind==='personal'&&!canSplit)state.metadata.payer=preferredPayer();
    rawReceipt=null;lastRetry=null;saveState();
    const complete=state.drafts.every(d=>Number(d.amount)>0&&!d.duplicateOf&&d.currency==='INR');
-   if(complete&&state.metadata.payer&&!state.metadata.editingId&&!state.metadata.reviewSharedReceipt&&!state.metadata.reviewReceipt){const payer=state.metadata.payer;setBusy(false);await saveExpenses(payer)}else await presentDraft();
+   const splitText=canSplit&&state.drafts.length===1&&/\b(?:multiple payers?|split|shared between|paid by both|we both paid|\b(?:paid|contributed)\b.+\b(?:and|&)\b.+\b(?:paid|contributed)\b)/i.test(text);
+   if(complete&&!state.metadata.editingId&&!state.metadata.reviewSharedReceipt&&!state.metadata.reviewReceipt){
+    setBusy(false);
+    if(splitText&&openContributions(window.PaisaContributions?.parseReply(text.replace(/^.*?(?=(?:i|me|myself|[\p{L}]+)\s+(?:paid|contributed|put in)\s+₹?\s*\d)/iu,''),people,user.id)))return;
+    await saveExpenses(state.metadata.payer||{userId:user.id,source:'member'});
+   }else await presentDraft();
   }catch(e){message(e.message,'error')}finally{setBusy(false)}
  }
  composer.addEventListener('click',event=>{if(canWrite&&!event.target.closest('button,textarea'))input.focus()});
